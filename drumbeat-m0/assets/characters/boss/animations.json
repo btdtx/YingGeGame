@@ -1,0 +1,701 @@
+{
+  "character": "灯笼魇",
+  "boss_frame_count": 32,
+  "projectile_frame_count": 4,
+  "boss_frame_size": {
+    "width": 512,
+    "height": 512
+  },
+  "boss_anchor_px": {
+    "x": 270,
+    "y": 312
+  },
+  "pixel_filter": "nearest",
+  "animations": {
+    "idle": {
+      "label": "悬浮待机",
+      "count": 4,
+      "sheet": "sheets/idle.png",
+      "sheet_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "frame_size": {
+        "width": 512,
+        "height": 512
+      },
+      "grid": {
+        "columns": 2,
+        "rows": 2,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": true,
+      "hold_last_frame": false,
+      "durations_ms": [
+        150,
+        150,
+        150,
+        150
+      ],
+      "total_duration_ms": 600,
+      "frames": [
+        {
+          "file": "frames/idle/idle_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 150
+        },
+        {
+          "file": "frames/idle/idle_02.png",
+          "rect": {
+            "x": 512,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 150
+        },
+        {
+          "file": "frames/idle/idle_03.png",
+          "rect": {
+            "x": 0,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 150
+        },
+        {
+          "file": "frames/idle/idle_04.png",
+          "rect": {
+            "x": 512,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 150
+        }
+      ],
+      "atlas_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "events": [],
+      "on_complete": "loop"
+    },
+    "fly": {
+      "label": "飞行移动",
+      "count": 4,
+      "sheet": "sheets/fly.png",
+      "sheet_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "frame_size": {
+        "width": 512,
+        "height": 512
+      },
+      "grid": {
+        "columns": 2,
+        "rows": 2,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": true,
+      "hold_last_frame": false,
+      "durations_ms": [
+        100,
+        100,
+        100,
+        100
+      ],
+      "total_duration_ms": 400,
+      "frames": [
+        {
+          "file": "frames/fly/fly_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/fly/fly_02.png",
+          "rect": {
+            "x": 512,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/fly/fly_03.png",
+          "rect": {
+            "x": 0,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/fly/fly_04.png",
+          "rect": {
+            "x": 512,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        }
+      ],
+      "atlas_indices": [
+        4,
+        5,
+        6,
+        7
+      ],
+      "events": [],
+      "on_complete": "loop"
+    },
+    "claw": {
+      "label": "近身爪击",
+      "count": 6,
+      "sheet": "sheets/claw.png",
+      "sheet_size": {
+        "width": 1536,
+        "height": 1024
+      },
+      "frame_size": {
+        "width": 512,
+        "height": 512
+      },
+      "grid": {
+        "columns": 3,
+        "rows": 2,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": false,
+      "hold_last_frame": false,
+      "durations_ms": [
+        100,
+        300,
+        70,
+        100,
+        100,
+        130
+      ],
+      "total_duration_ms": 800,
+      "frames": [
+        {
+          "file": "frames/claw/claw_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/claw/claw_02.png",
+          "rect": {
+            "x": 512,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 300
+        },
+        {
+          "file": "frames/claw/claw_03.png",
+          "rect": {
+            "x": 1024,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 70
+        },
+        {
+          "file": "frames/claw/claw_04.png",
+          "rect": {
+            "x": 0,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/claw/claw_05.png",
+          "rect": {
+            "x": 512,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/claw/claw_06.png",
+          "rect": {
+            "x": 1024,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 130
+        }
+      ],
+      "atlas_indices": [
+        8,
+        9,
+        10,
+        11,
+        12,
+        13
+      ],
+      "events": [
+        {
+          "frame": 4,
+          "event": "melee_hit"
+        }
+      ],
+      "on_complete": "idle"
+    },
+    "cast": {
+      "label": "吐出火球",
+      "count": 6,
+      "sheet": "sheets/cast.png",
+      "sheet_size": {
+        "width": 1536,
+        "height": 1024
+      },
+      "frame_size": {
+        "width": 512,
+        "height": 512
+      },
+      "grid": {
+        "columns": 3,
+        "rows": 2,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": false,
+      "hold_last_frame": false,
+      "durations_ms": [
+        120,
+        300,
+        100,
+        100,
+        120,
+        160
+      ],
+      "total_duration_ms": 900,
+      "frames": [
+        {
+          "file": "frames/cast/cast_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 120
+        },
+        {
+          "file": "frames/cast/cast_02.png",
+          "rect": {
+            "x": 512,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 300
+        },
+        {
+          "file": "frames/cast/cast_03.png",
+          "rect": {
+            "x": 1024,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/cast/cast_04.png",
+          "rect": {
+            "x": 0,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/cast/cast_05.png",
+          "rect": {
+            "x": 512,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 120
+        },
+        {
+          "file": "frames/cast/cast_06.png",
+          "rect": {
+            "x": 1024,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 160
+        }
+      ],
+      "atlas_indices": [
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "events": [
+        {
+          "frame": 4,
+          "event": "spawn_fireball"
+        }
+      ],
+      "on_complete": "idle"
+    },
+    "hurt": {
+      "label": "普通受击",
+      "count": 2,
+      "sheet": "sheets/hurt.png",
+      "sheet_size": {
+        "width": 1024,
+        "height": 512
+      },
+      "frame_size": {
+        "width": 512,
+        "height": 512
+      },
+      "grid": {
+        "columns": 2,
+        "rows": 1,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": false,
+      "hold_last_frame": false,
+      "durations_ms": [
+        80,
+        100
+      ],
+      "total_duration_ms": 180,
+      "frames": [
+        {
+          "file": "frames/hurt/hurt_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 80
+        },
+        {
+          "file": "frames/hurt/hurt_02.png",
+          "rect": {
+            "x": 512,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        }
+      ],
+      "atlas_indices": [
+        20,
+        21
+      ],
+      "events": [],
+      "on_complete": "previous_state"
+    },
+    "stun": {
+      "label": "虚弱眩晕",
+      "count": 4,
+      "sheet": "sheets/stun.png",
+      "sheet_size": {
+        "width": 1024,
+        "height": 1024
+      },
+      "frame_size": {
+        "width": 512,
+        "height": 512
+      },
+      "grid": {
+        "columns": 2,
+        "rows": 2,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": true,
+      "hold_last_frame": false,
+      "durations_ms": [
+        180,
+        180,
+        180,
+        180
+      ],
+      "total_duration_ms": 720,
+      "frames": [
+        {
+          "file": "frames/stun/stun_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 180
+        },
+        {
+          "file": "frames/stun/stun_02.png",
+          "rect": {
+            "x": 512,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 180
+        },
+        {
+          "file": "frames/stun/stun_03.png",
+          "rect": {
+            "x": 0,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 180
+        },
+        {
+          "file": "frames/stun/stun_04.png",
+          "rect": {
+            "x": 512,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 180
+        }
+      ],
+      "atlas_indices": [
+        22,
+        23,
+        24,
+        25
+      ],
+      "events": [],
+      "on_complete": "loop"
+    },
+    "fireball": {
+      "label": "独立火球",
+      "count": 4,
+      "sheet": "sheets/fireball.png",
+      "sheet_size": {
+        "width": 256,
+        "height": 256
+      },
+      "frame_size": {
+        "width": 128,
+        "height": 128
+      },
+      "grid": {
+        "columns": 2,
+        "rows": 2,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": true,
+      "hold_last_frame": false,
+      "durations_ms": [
+        80,
+        80,
+        80,
+        80
+      ],
+      "total_duration_ms": 320,
+      "frames": [
+        {
+          "file": "frames/fireball/fireball_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 128,
+            "height": 128
+          },
+          "duration_ms": 80
+        },
+        {
+          "file": "frames/fireball/fireball_02.png",
+          "rect": {
+            "x": 128,
+            "y": 0,
+            "width": 128,
+            "height": 128
+          },
+          "duration_ms": 80
+        },
+        {
+          "file": "frames/fireball/fireball_03.png",
+          "rect": {
+            "x": 0,
+            "y": 128,
+            "width": 128,
+            "height": 128
+          },
+          "duration_ms": 80
+        },
+        {
+          "file": "frames/fireball/fireball_04.png",
+          "rect": {
+            "x": 128,
+            "y": 128,
+            "width": 128,
+            "height": 128
+          },
+          "duration_ms": 80
+        }
+      ],
+      "atlas_indices": [],
+      "events": [],
+      "on_complete": "loop"
+    },
+    "death": {
+      "label": "战败熄灯",
+      "count": 6,
+      "sheet": "sheets/death.png",
+      "sheet_size": {
+        "width": 1536,
+        "height": 1024
+      },
+      "frame_size": {
+        "width": 512,
+        "height": 512
+      },
+      "grid": {
+        "columns": 3,
+        "rows": 2,
+        "margin": 0,
+        "spacing": 0
+      },
+      "order": "left-to-right, then top-to-bottom",
+      "loop": false,
+      "hold_last_frame": true,
+      "durations_ms": [
+        100,
+        120,
+        120,
+        140,
+        180,
+        240
+      ],
+      "total_duration_ms": 900,
+      "frames": [
+        {
+          "file": "frames/death/death_01.png",
+          "rect": {
+            "x": 0,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 100
+        },
+        {
+          "file": "frames/death/death_02.png",
+          "rect": {
+            "x": 512,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 120
+        },
+        {
+          "file": "frames/death/death_03.png",
+          "rect": {
+            "x": 1024,
+            "y": 0,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 120
+        },
+        {
+          "file": "frames/death/death_04.png",
+          "rect": {
+            "x": 0,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 140
+        },
+        {
+          "file": "frames/death/death_05.png",
+          "rect": {
+            "x": 512,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 180
+        },
+        {
+          "file": "frames/death/death_06.png",
+          "rect": {
+            "x": 1024,
+            "y": 512,
+            "width": 512,
+            "height": 512
+          },
+          "duration_ms": 240
+        }
+      ],
+      "atlas_indices": [
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ],
+      "events": [],
+      "on_complete": "hold"
+    }
+  }
+}

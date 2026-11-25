@@ -1,0 +1,121 @@
+{
+  "note": "第一关最终首领灯笼魇。帧时长与事件帧来自 art-source/lantern_boss/lantern_boss_complete/animations.json，机制数值见各段注释。判定数学不在本表内。",
+  "id": "lantern_wraith",
+  "name": "灯笼魇",
+  "hp": 450.0,
+  "core": {
+    "multiplier_vulnerable": 1.5,
+    "multiplier_guarded": 0.25,
+    "vulnerable_states": ["stun", "cast_recovery", "claw_recovery"],
+    "note": "仅眩晕与招式后摇可对灯笼核心造成完整伤害；其余状态只造成 25% 伤害并触发短受击，不打断招式"
+  },
+  "shield": {
+    "ratio_of_hp": 0.05,
+    "break_stun_s": 10.0,
+    "hunter_fireball_damage_mult": 2.0,
+    "hunter_fireball_render_px": 224,
+    "hunter_fireball_radius_units": 0.75,
+    "note": "护盾 = 最大生命 1/20；伤害先扣护盾，击破后眩晕 10 秒且不再恢复；眩晕结束立刻蓄力锁定玩家，1 秒后发射巨型火球（整体可见火焰正好约 200px，伤害 2 倍）"
+  },
+  "phases": [
+    {
+      "id": "bright", "name": "明灯", "hp_from": 0.66, "layer": "slow",
+      "pattern": ["idle", "fly", "claw", "idle", "cast", "fly"],
+      "claw_damage": 18.0, "fireball_damage": 15.0, "fireballs_per_cast": 1,
+      "fireball_speed": 6.0, "stun_s": 1.2, "move_speed": 1.2, "hover_y": 2.6
+    },
+    {
+      "id": "flicker", "name": "摇曳", "hp_from": 0.33, "layer": "mid",
+      "pattern": ["idle", "fly", "claw", "cast", "claw", "fly", "cast"],
+      "claw_damage": 22.0, "fireball_damage": 20.0, "fireballs_per_cast": 2,
+      "fireball_speed": 7.0, "stun_s": 1.0, "move_speed": 1.8, "hover_y": 3.0
+    },
+    {
+      "id": "dying", "name": "回光", "hp_from": 0.0, "layer": "extreme",
+      "pattern": ["fly", "claw", "cast", "claw", "cast", "fly"],
+      "claw_damage": 26.0, "fireball_damage": 25.0, "fireballs_per_cast": 3,
+      "fireball_speed": 8.0, "stun_s": 0.8, "move_speed": 2.2, "hover_y": 2.4
+    }
+  ],
+  "animations": {
+    "idle":  { "frames": 4, "durations_ms": [150, 150, 150, 150], "loop": true,  "hit_frame": 0,  "label": "悬浮待机" },
+    "fly":   { "frames": 4, "durations_ms": [100, 100, 100, 100], "loop": true,  "hit_frame": 0,  "label": "飞行移动" },
+    "claw":  { "frames": 6, "durations_ms": [100, 300, 70, 100, 100, 130], "loop": false, "hit_frame": 4, "hit_damage": "claw", "label": "近身爪击" },
+    "cast":  { "frames": 6, "durations_ms": [120, 300, 100, 100, 120, 160], "loop": false, "hit_frame": 4, "spawn": "fireball", "label": "吐出火球" },
+    "hurt":  { "frames": 2, "durations_ms": [80, 100], "loop": false, "label": "普通受击" },
+    "stun":  { "frames": 4, "durations_ms": [180, 180, 180, 180], "loop": true,  "label": "虚弱眩晕" },
+    "death": { "frames": 6, "durations_ms": [100, 120, 120, 140, 180, 240], "loop": false, "hold_last": true, "label": "战败熄灯" }
+  },
+  "fireball": {
+    "frames": 4, "durations_ms": [80, 80, 80, 80], "size_px": 128,
+    "spawn_guard_s": 0.05, "radius_units": 0.60, "render_px": 124,
+    "charge_s": 1.0, "charge_frame": 1, "spread_deg": 8.0,
+    "life_s": 6.0, "reflect_speed_mult": 1.15, "vulnerable_to_parry": true,
+    "note": "素材为 128px 画布，可见范围约 114x111px（alpha>0）；render_px=124 使屏幕整体可见火焰正好约 110px（最大维度）；方向由 vx 决定（left/right 素材）"
+  },
+  "reflect": {
+    "perfect": { "damage": 30.0, "stun_s": 0.6, "energy": 50.0 },
+    "good":    { "damage": 24.0, "stun_s": 0.45, "energy": 25.0 },
+    "off":     { "damage": 15.0, "stun_s": 0.0, "energy": 0.0 }
+  },
+  "dim": {
+    "background_ratio": 0.15,
+    "ultimate_ratio": 0.30,
+    "fade_in_ms": 150.0,
+    "fade_out_ms": 250.0
+  },
+  "energy": { "graze": 5.0, "hurt": 8.0 },
+  "death_fx": {
+    "rotate_deg": 30.0,
+    "lift_units": 1.5,
+    "lift_s": 0.42,
+    "fall_speed": 2.4,
+    "fall_min_s": 0.9,
+    "fall_max_s": 2.2,
+    "trail_samples": 6,
+    "trail_interval_s": 0.035,
+    "trail_life_s": 0.45,
+    "shake_s": 0.5,
+    "shake_px": 7.0,
+    "note": "战败坠地：死亡瞬间先被余力托起 lift_units 单位（缓升，不倾倒），随后绕自身锚点顺时针缓慢倾斜 30° 并加速砸下（触地瞬间转完），灯笼本体边缘贴地（贴地深度由素材像素实时算出，见 boss_art.py），下坠过程留下渐隐拖尾，触地时全画面轻微震动 0.5 秒并扬起尘土"
+  },
+  "entrance": {
+    "duration_s": 2.6,
+    "push_s": 0.75,
+    "hold_s": 1.05,
+    "focus_lead": 2.2,
+    "scale_from": 0.78,
+    "drop_units": 0.55,
+    "light_bands": 5,
+    "light_delay_s": 0.30,
+    "light_s": 0.90,
+    "light_dim": 0.22,
+    "spotlight": true,
+    "spot_radius": 430,
+    "spot_alpha": 118,
+    "drum": [
+      {"t": 0.00, "sample": "咚", "gain": 0.65},
+      {"t": 0.16, "sample": "咚", "gain": 0.75},
+      {"t": 0.32, "sample": "咚", "gain": 0.85},
+      {"t": 0.48, "sample": "咚", "gain": 1.00},
+      {"t": 0.64, "sample": "嘟", "gain": 0.70},
+      {"t": 0.86, "sample": "七", "gain": 0.45},
+      {"t": 1.18, "sample": "匡", "gain": 0.95},
+      {"t": 1.18, "sample": "号角", "gain": 0.40},
+      {"t": 1.26, "sample": "才", "gain": 0.55}
+    ],
+    "note": "登场演出：镜头推进到灯笼魇 → 灯笼自下而上逐段点亮（点亮完成时正好一记大锣）→ 专属战鼓 intro → 镜头交还玩家。演出期间首领无敌、不行动，玩家输入锁定"
+  },
+  "combat": {
+    "hurt_knockback": 3.5, "hurt_hitstop_ms": 60.0, "hurt_flash_s": 0.15,
+    "melee_reach_units": 2.4, "melee_height_low": 1.0, "melee_height_high": 2.6
+  },
+  "ai": {
+    "sight_units": 14.0,
+    "chase_stop_units": 2.0,
+    "disengage_units": 45.0,
+    "disengage_time_s": 2.0,
+    "note": "玩家进入视野后首领在全地图持续追击玩家当前坐标；连续脱离 45 单位超过 2 秒才脱战回归待机（Boss 较慢，避免追击中被轻易甩脱），重新进入视野再次仇恨"
+  },
+  "arena": { "trigger_x": 46.0, "boss_x": 53.0, "left": 46.0, "right": 57.0 }
+}

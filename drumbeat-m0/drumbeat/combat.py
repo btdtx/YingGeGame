@@ -102,7 +102,11 @@ class PlayerCombat:
             self.dt_ms = res.dt_ms
 
     def _find_parry_target(self, level, player) -> tuple[object | None, float]:
-        """返回（目标, 距其判定帧的剩余秒数）。"""
+        """返回（目标, 距其判定帧的剩余秒数）。
+
+        目标可为巡逻兵近战前摇、Boss 爪击 / 吐弹前摇。火球反弹单独走
+        _find_parry_fireball，并在 press_attack 中优先处理。
+        """
         window = float(DATA.combat["parry_window_ms"]) / 1000.0
         best = None
         best_rem = 9.9
@@ -115,7 +119,35 @@ class PlayerCombat:
             if 0.0 <= rem <= window and rem < best_rem:
                 best = e
                 best_rem = rem
+        boss = getattr(level, "boss", None)
+        if boss is not None and not boss.dead and boss.is_attacking:
+            if abs(player.x - boss.x) <= 3.2:
+                rem = boss.parry_remaining()
+                if 0.0 <= rem <= window and rem < best_rem:
+                    best, best_rem = boss, rem
         return best, best_rem
+
+    def _find_parry_fireball(self, level, player):
+        """返回 TTC（接触时间秒）最小的可弹反敌方火球。
+
+        TTC = 水平距离 / 水平速度，仅当速度朝向玩家且 TTC 落在对击窗口内。
+        生成保护帧内的火球不可弹反。
+        """
+        window = float(DATA.combat["parry_window_ms"]) / 1000.0
+        best = None
+        best_ttc = 9.9
+        for fb in getattr(level, "fireballs", ()):
+            if not fb.parryable:
+                continue
+            dx = fb.x - player.x
+            if dx * fb.vx >= 0.0:            # 远离玩家，不可弹
+                continue
+            ttc = abs(dx) / max(1e-6, abs(fb.vx))
+            if abs(fb.y - (player.y + player.height * 0.5)) > 1.4:
+                continue
+            if 0.0 <= ttc <= window and ttc < best_ttc:
+                best, best_ttc = fb, ttc
+        return best, best_ttc
 
     # ------------------------------------------------------------------ 按键
     def press_attack(self, t_audio: float, player, down_held: bool, level) -> dict:
@@ -125,12 +157,33 @@ class PlayerCombat:
         if self.lock_t > 0.0:
             return ev
 
+        # 火球反弹优先于近战对击：同帧只结算一个目标
+        fb, ttc = self._find_parry_fireball(level, player)
+        if fb is not None:
+            res = self.judgement.judge(t_audio)
+            params = fb.reflect(res.grade)
+            self.energy._add(float(params["energy"]), mark_activity=True)
+            self.hit_count += 1
+            self.hit_count_t = 0.0
+            ev.update({"reflect": True, "judge": res, "fireball": fb,
+                       "reflect_damage": float(params["damage"]),
+                       "reflect_stun_s": float(params["stun_s"]),
+                       "hitstop_ms": float(DATA.assist["hitstop_max_ms"]), "sfx": "parry"})
+            return ev
+
         target, rem = self._find_parry_target(level, player)
         window = float(DATA.combat["parry_window_ms"]) / 1000.0
         if target is not None:
             res = self.judgement.judge(t_audio)
             perfect = res.grade != "off"
-            target.stun(float(DATA.combat["parry_stun_ms"]) / 1000.0)
+            # Boss 的虚弱时长按阶段配置，巡逻兵沿用通用参数
+            stun_s = float(DATA.combat["parry_stun_ms"]) / 1000.0
+            if getattr(target, "is_boss_target", False):
+                stun_s = float(DATA.boss["phases"][0]["stun_s"])
+                if res.grade != "off":
+                    idx = getattr(target, "phase_index", 0)
+                    stun_s = float(DATA.boss["phases"][idx]["stun_s"])
+            target.stun(stun_s)
             self.energy.add_parry(perfect)
             self.hit_count += 1
             self.hit_count_t = 0.0
@@ -214,11 +267,11 @@ class PlayerCombat:
         box = self.hitbox(player)
         a = DATA.attacks[self.attack_id]
         mult = GRADE_MULT.get(self.grade or "off", 1.0)
-        for e in level.enemies:
+        for e in level.hit_targets:
             if e.dead or id(e) in self.hit_set:
                 continue
             if box.overlaps(e.aabb()):
-                e.take_damage(float(a["damage"]) * mult)
+                e.take_damage(float(a["damage"]) * mult, grade=self.grade, source="melee")
                 self.hit_set.add(id(e))
                 self.hit_count += 1
                 self.hit_count_t = 0.0
@@ -231,11 +284,15 @@ class PlayerCombat:
     def _resolve_aoe(self, player, level, ev: dict) -> None:
         radius = float(DATA.attacks["dive"].get("aoe_radius_units", 2.5))
         mult = GRADE_MULT.get(self.grade or "off", 1.0)
-        for e in level.enemies:
+        for e in level.hit_targets:
             if e.dead:
                 continue
-            if abs(e.x - player.x) <= radius and abs(e.y - player.y) <= 2.0:
-                e.take_damage(float(DATA.attacks["dive"]["damage"]) * mult)
+            target_aabb = e.aabb()
+            # 巡逻兵按高度差，Boss 悬浮按 AABB 横向重叠，避免高 y 漏判
+            near = (abs(e.x - player.x) <= radius and
+                    (target_aabb.y <= player.y + player.height + 1.0))
+            if near:
+                e.take_damage(float(DATA.attacks["dive"]["damage"]) * mult, grade=self.grade, source="aoe")
                 ev.setdefault("hits", []).append(e)
         ev["aoe"] = True
         ev["hitstop_ms"] = float(DATA.assist["hitstop_max_ms"])
@@ -248,11 +305,11 @@ class PlayerCombat:
             return ev
         dmg = self.energy.finisher_damage(self.judgement.streak)
         radius = float(DATA.energy["finisher_aoe_radius"])
-        for e in level.enemies:
+        for e in level.hit_targets:
             if e.dead:
                 continue
             if abs(e.x - player.x) <= radius:
-                e.take_damage(dmg)
+                e.take_damage(dmg, grade="perfect", source="finisher")
                 ev.setdefault("hits", []).append(e)
         self.energy.consume()
         player.apply_boost(float(DATA.energy["finisher_speed"]) / max(1e-6, float(DATA.motion["max_speed"])),

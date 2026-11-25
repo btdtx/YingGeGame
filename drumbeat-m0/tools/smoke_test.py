@@ -49,6 +49,8 @@ def _low_wall_ahead(level, x: float) -> bool:
 
 def main() -> int:
     g = Game()
+    # 测试直接从可玩状态起步：Game 默认停在 menu，需显式进入游戏
+    g.restart(full=True)
     g.show_help = False
     g.show_debug = False
     g.audio.stop()
@@ -61,7 +63,7 @@ def main() -> int:
     g.music.reset()
     g.music.last_t = 0.0
 
-    seconds = 60.0
+    seconds = 140.0     # 含 Boss 战（护盾 + 450 HP，机器人以踩点 + 对击推进）
     frames = int(seconds / FIXED)
     attacks = jumps = dashes = 0
     trace: list[str] = []
@@ -78,9 +80,15 @@ def main() -> int:
         f.presses = []
         f.releases = []
 
-        # 近身有存活敌人时逼近至攻击距离，否则持续右行
-        alive_near = any((not e.dead) and abs(p.x - e.x) < 1.5 for e in g.level.enemies)
-        f.held = {"right": not alive_near}
+        boss = g.level.boss
+        if boss is not None and not boss.dead:
+            # Boss 战：贴近灯笼主体（近战 reach 1.6 + 主体半宽 1.3）
+            gap = boss.x - p.x
+            f.held = {"right": gap > 2.4, "left": gap < 1.6}
+        else:
+            # 近身有存活敌人时逼近至攻击距离，否则持续右行
+            alive_near = any((not e.dead) and abs(p.x - e.x) < 1.5 for e in g.level.enemies)
+            f.held = {"right": not alive_near}
 
         # --- 移动决策：坑洞/尖刺起跳；悬空横梁下滑通过 ---
         pit_ahead = not _ground_at(g.level, p.x + 1.0)
@@ -92,14 +100,25 @@ def main() -> int:
         if (not pit_ahead) and _low_wall_ahead(g.level, p.x):
             f.held["down"] = True
 
-        # --- 攻击：优先对击弹反，否则踩判定点出招 ---
+        # --- 攻击：优先反弹火球 > 对击弹反 > 踩判定点出招 ---
         want_attack = False
-        for e in g.level.enemies:
-            if e.dead or e.state != "startup":
-                continue
-            if abs(p.x - e.x) <= 3.2 and 0.0 <= (e.startup_s - e.t) <= 0.10:
+        for fb in g.level.fireballs:
+            if fb.parryable and fb.vx < 0:
+                dx = fb.x - p.x
+                if dx > 0 and abs(dx) / max(1e-6, abs(fb.vx)) <= 0.10:
+                    want_attack = True
+                    break
+        if not want_attack and boss is not None and not boss.dead and boss.is_attacking:
+            rem = boss.parry_remaining()
+            if 0.0 <= rem <= 0.10:
                 want_attack = True
-                break
+        if not want_attack:
+            for e in g.level.enemies:
+                if e.dead or e.state != "startup":
+                    continue
+                if abs(p.x - e.x) <= 3.2 and 0.0 <= (e.startup_s - e.t) <= 0.10:
+                    want_attack = True
+                    break
         if not want_attack:
             _, dt_ms = g.music.judge_delta_ms(g.music.beat_pos)
             if abs(dt_ms) <= PERFECT_PRESS_MS:

@@ -51,6 +51,7 @@ def main() -> int:
     os.makedirs(out_dir, exist_ok=True)
 
     g = Game()
+    g.restart(full=True)   # Game 默认停在 menu，预览需从可玩状态起步
     g.show_help = False
     g.show_debug = False
     g.audio.stop()
@@ -63,7 +64,7 @@ def main() -> int:
     g.music.reset()
     g.music.last_t = 0.0
 
-    shots = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0]
+    shots = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 44.0, 46.0, 48.0, 50.0, 52.0]
     frames = int(seconds / FIXED)
     saved = 0
     for i in range(frames):
@@ -74,7 +75,16 @@ def main() -> int:
         f = g.inputs.frame
         f.presses = []
         f.releases = []
-        f.held = {"right": True}
+        boss = g.level.boss
+        if boss is not None and not boss.dead:
+            gap = boss.x - p.x
+            f.held = {"right": gap > 2.6, "left": gap < 1.8}
+            if boss.is_attacking and 0.0 <= boss.parry_remaining() <= 0.10:
+                f.presses.append(Press("attack", t))
+            elif abs(g.music.judge_delta_ms(g.music.beat_pos)[1]) <= 12.0:
+                f.presses.append(Press("attack", t))
+        else:
+            f.held = {"right": True}
 
         pit = not ground_at(g.level, p.x + 1.0)
         if p.on_ground and not p.sliding and (pit or hazard_ahead(g.level, p.x)):
@@ -86,7 +96,7 @@ def main() -> int:
         g._handle_input(f, t)
         if g.state == "playing":
             g._step(FIXED, t)
-        g._render(t)
+        g._render(t, FIXED)
 
         if saved < len(shots) and t >= shots[saved]:
             for suffix in ("", "_debug", "_feel"):
@@ -98,14 +108,14 @@ def main() -> int:
                 else:
                     g.show_debug = False
                     g.show_feel = False
-                g._render(t)
+                g._render(t, FIXED)
                 path = os.path.join(out_dir, f"t{t:05.1f}{suffix}.png")
                 pygame.image.save(g.screen, path)
             saved += 1
         if g.state in ("dead", "cleared"):
             g.show_debug = False
             g.show_feel = False
-            g._render(t)
+            g._render(t, FIXED)
             pygame.image.save(g.screen, os.path.join(out_dir, f"state_{g.state}.png"))
             break
 

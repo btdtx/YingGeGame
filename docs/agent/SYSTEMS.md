@@ -2,6 +2,8 @@
 
 > 只读分析；批次 1：核心运行时。结论标注：[确认] 有代码依据 / [推测] 基于命名或结构 / [未知] 未找到。
 > 约束：每个系统最多读 1 个入口文件 + 3 个核心类/脚本；未覆盖部分见 `UNKNOWNS.md`。
+> M2 新增系统：Boss 见 `BOSS_SYSTEM.md`；界面布局/节奏纯音频化见 `UI_LAYOUT.md`（本文为历史快照）。
+> 现行补充：巡逻兵与 Boss 均具备视野锁定追击；巡逻兵追击到坑沿会停下、不主动坠坑；浮空横梁与平台均可从上方站立（单向平台语义，侧面不瞬移）；英歌少年被动「不灭之志」每秒回复最大生命 1%；背景暗化 15%；Boss 有护盾/破盾眩晕/追猎巨型火球，火球按 vx 分左右朝向，闪行有光轨。详见 `BOSS_SYSTEM.md` 与 `tools/boss_shield_test.py`。
 
 ### 运行时主循环与装配
 
@@ -76,7 +78,7 @@
 - 伤害出口：`active` 阶段 `attack_hitbox()` 与玩家 AABB 相交且玩家非无敌时返回 `{"hit_player":10}`（level.py:92-94），由 `Game._step` 调 `PlayerBody.take_damage`（app.py:347）。[确认]
 - 依赖：`motion.Rect`、`config.DATA/FRAME_MS`、`level_segment.json`；被 `PlayerCombat._find_parry_target`（combat.py:104）与 `Game._step` 使用。[确认]
 - 扩展点：新增敌人类型必须在 `Level.reset` 按 `spec["type"]` 分派（当前未读取 `type`，所有敌人均为 `Enemy`）；数值要可调需迁移到 JSON/新数据表。[确认]
-- 状态：[确认] 仅一种巡逻兵；第二种敌人/Boss [未知]（未发现实现）
+- 状态：[确认] 巡逻兵 + 第一关最终首领「灯笼魇」已实现，详见 `BOSS_SYSTEM.md`（M2 新增，本文为批次 1–4 历史快照，行号不再更新）
 
 ### 战斗/技能/数值
 
@@ -101,7 +103,7 @@
 - 数据流：`level_segment.json` → `DATA.level` → `Level` 构造 `Rect` → `PlayerBody._move_and_collide` 消费 `solid_rects/platform_rects`；`hazard_rects` 由 `Game._step` 判伤（app.py:353-359）；`goal_x` 触发结算。[确认]
 - 数据差异：`level_segment.json` 的 `pixels_per_unit=40` 未被代码使用，实际为 `config.PIXELS_PER_UNIT=80`（config.py:8）；`view_width/height` 是否被 HUD 使用 [未知]（hud.py 未读）。[确认/未知]
 - 扩展点：新增 L2/L3 需增加 JSON 并改造 `Data`/`Level` 支持按 id 加载；当前仅支持默认 `level_segment.json`。[确认]
-- 状态：[确认] 单赛段 M0-1；多关卡/换板场景 [未知]（T2-6/T2-7 计划，未实现）
+- 状态：[确认] 单赛段 M0-1 + 段末 Boss 竞技场；多关卡场景仍未实现。Boss 触发与通关条件见 `BOSS_SYSTEM.md`
 
 > 批次 3：物品/背包/任务、存档/设置/本地化、物理/碰撞/寻路、网络/多人（只读）。
 
@@ -203,4 +205,5 @@
 - 文档工具：`npm run docx -- <in.md> <out.docx>` 与 `npm run ppt`（README 第十一节）。[确认]
 - 依赖：pygame、numpy（与游戏一致）；文档工具为 Node.js。[确认]
 - 扩展点：新增验收场景改 `smoke_test.py` 的机器人策略与判定阈值；新增预览时间点改 `preview.py` 的 `shots` 列表。[确认]
+- UI 专项工具：`tools/ui_test.py` 用透明层 + alpha 采样断言 HUD 不覆盖角色、中央无节奏视觉（详见 `UI_LAYOUT.md`）。[确认]
 - 状态：[确认]

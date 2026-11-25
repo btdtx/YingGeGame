@@ -69,6 +69,13 @@ ENV_FILES = {
 }
 UI_FILES = {"win": "win.png", "win_alt": "win_alt.png", "lose": "lose.png", "title": "title.png"}
 
+# 灯笼魇 Boss：动作名 → 帧数（文件名形如 idle_01.png）
+BOSS_FILES = {
+    "idle": 4, "fly": 4, "claw": 6, "cast": 6,
+    "hurt": 2, "stun": 4, "death": 6, "fireball": 4,
+}
+BOSS_ANCHOR = (0.52734375, 0.609375)   # 素材包提供的统一锚点
+
 
 class Assets:
     def __init__(self) -> None:
@@ -111,6 +118,15 @@ class Assets:
             self._load(f"environment/{name}")
         for name in UI_FILES.values():
             self._load(f"ui/{name}")
+        for action, count in BOSS_FILES.items():
+            if action == "fireball":
+                # 火球素材已按喷射方向拆分：right 为向右、left 为向左。
+                for i in range(1, count + 1):
+                    self._load(f"characters/boss/fireball/fireball_{i:02d}.png")
+                    self._load(f"characters/boss/fireball/fireball_l_{i:02d}.png")
+                continue
+            for i in range(1, count + 1):
+                self._load(f"characters/boss/{action}/{action}_{i:02d}.png")
 
     # ------------------------------------------------------------------ 查询
     def player(self, state: str, frame: int = 0):
@@ -132,6 +148,24 @@ class Assets:
     def ui(self, key: str):
         name = UI_FILES.get(key)
         return self._raw.get(f"ui/{name}") if name else None
+
+    def boss(self, action: str, frame: int = 0):
+        count = BOSS_FILES.get(action)
+        if not count:
+            return None
+        return self._raw.get(f"characters/boss/{action}/{action}_{(frame % count) + 1:02d}.png")
+
+    def boss_fireball(self, direction: str, frame: int = 0):
+        """按喷射方向取火球帧：direction 为 'left' / 'right'。
+
+        素材包已提供左右两套朝向图，因此不再用水平翻转（火焰尾迹方向
+        与弹道一致）。传入 vx 时可自动判定：vx<0 取 left，否则 right。
+        """
+        count = int(BOSS_FILES.get("fireball", 4))
+        if isinstance(direction, (int, float)):
+            direction = "left" if direction < 0 else "right"
+        key = "fireball_l" if direction == "left" else "fireball"
+        return self._raw.get(f"characters/boss/fireball/{key}_{(frame % count) + 1:02d}.png")
 
     # ------------------------------------------------------------------ 变换（带缓存）
     def scaled(self, surf: pygame.Surface, w: int, h: int) -> pygame.Surface:

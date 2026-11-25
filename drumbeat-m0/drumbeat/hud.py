@@ -1,7 +1,8 @@
-"""渲染层：世界、HUD、节拍可视化、判定调试面板与手感调节面板。
+"""渲染层：世界、HUD、状态条、运行诊断面板与手感调节面板。
 
-对应任务：T-D03（节拍可视化与合拍反馈）、T-E01（判定调试面板）、T-B03（手感面板的显示部分）。
-M1 改造：M1-2 接入像素素材（缺图回退程序绘制）、M1-4 接入视差背景。
+节奏完全由音频传达：不绘制判定圈、节拍条、BPM/板式文字或合拍等级弹窗。
+常规 HUD 只占据屏幕上沿两角与下沿状态条，中央游玩区不叠加任何界面元素。
+对应任务：T-D03（改为音频单通道反馈）、T-E01（诊断面板）、T-B03（手感面板的显示部分）。
 """
 from __future__ import annotations
 
@@ -9,7 +10,9 @@ import math
 
 import pygame
 
-from .assets import Assets
+from .assets import BOSS_ANCHOR, Assets
+from .boss_art import (BOSS_RENDER_SCALE, alpha_mask, effective_rotation,
+                       light_bands, rotated_anchor_px)
 from .config import DATA, PIXELS_PER_UNIT, SCREEN_H, SCREEN_W
 
 # 英歌脸谱配色：红 / 黑 / 白 / 金
@@ -25,6 +28,34 @@ BLUE = (70, 130, 180)
 GREEN = (60, 160, 90)
 
 GROUND_SCREEN_Y = SCREEN_H * 0.76
+
+# 资源条配色：颜色随当前值分层，特效由变化事件驱动（纯表现，不改数值）
+BAR_HP_HIGH = (200, 16, 46)
+BAR_HP_MID = (230, 60, 40)
+BAR_HP_LOW = (245, 110, 60)
+BAR_HP_DARK = (108, 18, 28)
+BAR_HP_EMPTY = (90, 30, 35)
+BAR_EN_LOW = (133, 79, 11)
+BAR_EN_MID = (184, 134, 11)
+BAR_EN_HIGH = (230, 160, 30)
+BAR_EN_FULL = (239, 159, 39)
+
+BAR_EASE_S = 0.12          # 显示值追随真实值的时间常数
+BAR_GHOST_S = 0.35         # 下降残影时长
+BAR_FLASH_S = 0.16         # 受击白闪时长
+BAR_HEAL_S = 0.25          # 回血扫光时长（预留）
+BAR_SHAKE_S = 0.22         # 受击抖动时长
+BAR_PARTICLE_S = 0.25      # 大增量粒子时长
+BAR_FINISHER_S = 0.40      # 满堂彩消耗残影时长
+BAR_FULL_SWEEP_S = 1.20    # 满槽高光扫过周期
+BAR_PARTICLE_GAIN = 8.0    # 触发粒子的单次增量门槛（点数）
+BAR_SHAKE_PX = 2           # 抖动幅度上限
+
+# HUD 分区：上沿两角放常驻读数，下沿放唯一状态条，中间留给角色与敌人。
+HUD_TOP_BAND_H = 112
+HUD_STATUS_BAND_H = 64
+HUD_STATUS_Y = SCREEN_H - HUD_STATUS_BAND_H + 6
+PLAY_SAFE_RECT = (0, HUD_TOP_BAND_H, SCREEN_W, SCREEN_H - HUD_TOP_BAND_H - HUD_STATUS_BAND_H)
 
 # 视差层配置：(素材键, 视差系数, 缩放, 锚点模式, 锚点参数, 平铺间距 px, 雾强度)
 #   锚点 top  ：参数 = 内容顶部距屏幕顶的比例（0–1）
@@ -54,16 +85,144 @@ def load_font(size: int) -> pygame.font.Font:
     return pygame.font.SysFont(None, size)
 
 
+def _mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    k = max(0.0, min(1.0, float(t)))
+    return (int(a[0] + (b[0] - a[0]) * k),
+            int(a[1] + (b[1] - a[1]) * k),
+            int(a[2] + (b[2] - a[2]) * k))
+
+
+class BarFx:
+    """单条资源条的纯表现状态：记录目标值、缓动显示值与各类变化特效计时。
+
+    只依赖外部传入的归一化目标值与帧时间，不读取玩法对象、不使用随机数，
+    因此同一输入序列在冒烟测试与实机中表现一致。
+    """
+
+    def __init__(self, kind: str, scale: float = 100.0) -> None:
+        self.kind = kind                  # "hp" 或 "energy"
+        self.scale = float(scale)         # 满值对应的点数，用于增量阈值判断
+        self.reset()
+
+    def reset(self) -> None:
+        self.prev: float | None = None
+        self.shown = 0.0
+        self.ghost_from = 0.0
+        self.ghost_t = 0.0
+        self.ghost_duration = BAR_GHOST_S
+        self.flash_t = 0.0
+        self.flash_duration = BAR_FLASH_S
+        self.flash_color = WHITE
+        self.sweep = False
+        self.shake_t = 0.0
+        self.particle_t = 0.0
+        self.decay = False
+        self.clock = 0.0
+
+    def update(self, target: float, dt: float = 0.0) -> None:
+        """推进一步；dt 为渲染帧间隔（秒），测试可传 0 得到静态画面。"""
+        target = max(0.0, min(1.0, float(target)))
+        dt = max(0.0, min(0.25, float(dt)))
+        self.clock += dt
+        for name in ("ghost_t", "flash_t", "shake_t", "particle_t"):
+            setattr(self, name, max(0.0, getattr(self, name) - dt))
+
+        if self.prev is None:
+            self.prev = target
+            self.shown = target
+            return
+
+        delta = target - self.prev
+        if self.kind == "hp":
+            if delta < -1e-4:
+                # 掉血：白闪 + 残影 + 轻震
+                self.ghost_from = self.prev
+                self.ghost_t = self.ghost_duration = BAR_GHOST_S
+                self.flash_t = self.flash_duration = BAR_FLASH_S
+                self.flash_color = WHITE
+                self.sweep = False
+                self.shake_t = BAR_SHAKE_S
+            elif delta > 1e-4:
+                # 回血（当前版本无来源，预留）：绿色扫光
+                self.flash_t = self.flash_duration = BAR_HEAL_S
+                self.flash_color = GREEN
+                self.sweep = True
+        else:
+            points = delta * self.scale
+            if self.prev >= 1.0 - 1e-6 and target <= 1e-6:
+                # 满堂彩消耗：白色横扫 + 长残影，与自然衰减明确区分
+                self.ghost_from = self.prev
+                self.ghost_t = self.ghost_duration = BAR_FINISHER_S
+                self.flash_t = self.flash_duration = BAR_FINISHER_S
+                self.flash_color = WHITE
+                self.sweep = True
+                self.decay = False
+            elif points < -1e-3:
+                # 脱战衰减：平滑后退、琥珀边缘、无粒子
+                self.decay = True
+            elif points >= BAR_PARTICLE_GAIN:
+                self.particle_t = BAR_PARTICLE_S
+                self.decay = False
+            elif points > 1e-3:
+                self.decay = False
+
+        self.prev = target
+        if dt > 0.0:
+            k = 1.0 - math.exp(-dt / BAR_EASE_S)
+            self.shown += (target - self.shown) * k
+
+
 class Camera:
     def __init__(self) -> None:
         self.x = 0.0
+        self.shake_t = 0.0          # 剩余震动时长
+        self.shake_dur = 0.0        # 本次震动的总时长
+        self.shake_amp = 0.0        # 震动幅度（像素）
+        self.shake_clock = 0.0      # 震动计时（决定抖动相位）
+        self.script_x: float | None = None   # 脚本镜头位置（登场演出用；None = 跟随玩家）
 
     def update(self, player, ratio: float) -> None:
+        if self.script_x is not None:
+            # 演出镜头：单独用较缓的跟随系数，推移更稳
+            self.x += (self.script_x - self.x) * 0.05
+            return
         target = player.x + player.vx * ratio
         self.x += (target - self.x) * 0.12
 
     def to_screen(self, wx: float, wy: float) -> tuple[int, int]:
         return int((wx - self.x) * PIXELS_PER_UNIT + SCREEN_W / 2), int(GROUND_SCREEN_Y - wy * PIXELS_PER_UNIT)
+
+    # ------------------------------------------------------------------ 震动
+    def shake(self, amp_px: float, dur_s: float) -> None:
+        """触发全画面震动（首领坠地等重击）。取较强的触发值，不叠加衰减。"""
+        self.shake_amp = max(self.shake_amp, float(amp_px))
+        self.shake_dur = max(self.shake_dur, float(dur_s))
+        self.shake_t = max(self.shake_t, float(dur_s))
+        self.shake_clock = 0.0
+
+    def clear_shake(self) -> None:
+        """立即停止震动（重开局时调用）。"""
+        self.shake_t = 0.0
+        self.shake_dur = 0.0
+        self.shake_amp = 0.0
+        self.shake_clock = 0.0
+
+    def tick(self, dt: float) -> None:
+        """推进震动计时。"""
+        if self.shake_t > 0.0:
+            self.shake_t = max(0.0, self.shake_t - float(dt))
+            self.shake_clock += float(dt)
+
+    def shake_offset(self) -> tuple[int, int] | None:
+        """当前震动偏移；未震动时返回 None（此时可直接画到屏幕）。"""
+        if self.shake_t <= 0.0 or self.shake_amp <= 0.0:
+            return None
+        k = self.shake_t / max(1e-6, self.shake_dur)
+        amp = self.shake_amp * k * k               # 平方衰减：起手最猛，迅速收住
+        t = self.shake_clock
+        dx = amp * math.sin(t * 2.0 * math.pi * 31.0)
+        dy = amp * 0.55 * math.sin(t * 2.0 * math.pi * 23.0 + 1.2)
+        return (int(round(dx)), int(round(dy)))
 
 
 class Renderer:
@@ -78,13 +237,88 @@ class Renderer:
         self._layers: dict[str, tuple | None] = {}
         self._anim_dist = 0.0
         self._last_px = 0.0
+        self._hp_fx = BarFx("hp")
+        self._energy_fx = BarFx("energy")
+        self._dust: list[dict] = []        # 坠地冲击尘土 / 火星
+        self._halo_surf: pygame.Surface | None = None   # 登场光晕画布
+        self._spot_surf: pygame.Surface | None = None   # 登场聚光压暗画布
+        # 预热素材轮廓：首领坠地时要实时算贴地深度，提前读好避免关键时刻卡顿
+        try:
+            alpha_mask()
+        except Exception:                   # pragma: no cover - 缺素材时静默降级
+            pass
+
+    def reset_bar_fx(self) -> None:
+        """重开一局时清空特效状态，避免上一局的残影/抖动跨局残留。"""
+        self._hp_fx.reset()
+        self._energy_fx.reset()
+        self._dust.clear()
+
+    # ------------------------------------------------------------------ 冲击特效
+    def spawn_impact(self, wx: float, wy: float, strength: float = 1.0) -> None:
+        """首领坠地冲击：扬起环形尘土并迸出火星。"""
+        n = 16
+        for i in range(n):
+            k = i / max(1, n - 1)
+            ang = math.pi * (0.06 + 0.88 * k)
+            side = 1 if i % 2 == 0 else -1
+            spd = (2.0 + 1.8 * ((i * 37) % 7) / 7.0) * strength
+            self._dust.append({
+                "x": float(wx), "y": float(wy),
+                "vx": math.cos(ang) * spd * side,
+                "vy": abs(math.sin(ang)) * spd * 0.75,
+                "life": 0.45 + 0.3 * ((i * 13) % 5) / 5.0,
+                "age": 0.0,
+                "r": (5.0 + 5.0 * ((i * 11) % 5) / 5.0) * strength,
+                "spark": (i % 3 == 0),
+            })
+
+    def _update_dust(self, dt: float) -> None:
+        dt = max(0.0, min(0.1, float(dt)))
+        for p in self._dust:
+            p["age"] += dt
+            p["x"] += p["vx"] * dt
+            p["y"] += p["vy"] * dt
+            p["vy"] -= (11.0 if p["spark"] else 2.0) * dt
+            p["vx"] *= (1.0 - 2.2 * dt)
+        self._dust = [p for p in self._dust if p["age"] < p["life"]]
+
+    def _draw_dust(self, surf: pygame.Surface) -> None:
+        """落地尘土与火星：整层画在半透明层上，避免出现生硬的描边圆圈。"""
+        if not self._dust:
+            return
+        layer = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        for p in self._dust:
+            k = 1.0 - max(0.0, min(1.0, p["age"] / max(1e-6, p["life"])))
+            x, y = self.cam.to_screen(p["x"], p["y"])
+            if p["spark"]:
+                a = int(235 * k)
+                if a <= 0:
+                    continue
+                pygame.draw.circle(layer, (255, 176, 74, a), (x, y), max(1, int(p["r"] * 0.5)))
+                pygame.draw.circle(layer, (255, 244, 214, a), (x, y), 1)
+            else:
+                # 尘土：三层递减的实心圆叠出柔和的团块
+                base_a = int(105 * k * k)
+                if base_a <= 0:
+                    continue
+                for f, mul in ((1.0, 1.0), (0.68, 0.72), (0.38, 0.45)):
+                    r = max(1, int(p["r"] * (1.0 + (1.0 - k) * 2.4) * f))
+                    pygame.draw.circle(layer, (206, 190, 164, int(base_a * mul)), (x, y), r)
+        surf.blit(layer, (0, 0))
 
     # ------------------------------------------------------------------ 世界
-    def draw_world(self, surf: pygame.Surface, level, player, combat) -> None:
+    def draw_world(self, surf: pygame.Surface, level, player, combat,
+                   ultimate_dim: float = 0.0, debug: bool = False,
+                   dt: float = 0.0) -> None:
         surf.fill((16, 14, 18))                       # 兜底底色：地平线以下与关卡范围外不留黑
         surf.blit(self._sky_surface(), (0, 0))
         for cfg in PARALLAX_LAYERS:
             self._blit_layer(surf, self._prep_layer(*cfg))
+
+        # 背景压暗 15%（ratio=0.15）：只作用于天空与视差层，
+        # 地形与角色在其后绘制，因此不受影响。
+        self._dim_overlay(surf, float(DATA.boss["dim"]["background_ratio"]))
 
         self._draw_tiled_solids(surf, level.ground_rects + level.platform_rects)
         for r in level.low_wall_rects:
@@ -99,10 +333,39 @@ class Renderer:
 
         for e in level.enemies:
             self._draw_enemy(surf, e)
-        self._draw_player(surf, player, combat)
+        boss = getattr(level, "boss", None)
+        entrance = boss is not None and getattr(boss, "entrance_state", "idle") == "running"
+        if boss is not None and not entrance:
+            self._draw_boss(surf, boss)
+        self._draw_player(surf, player, combat, debug)
+        for fb in getattr(level, "fireballs", ()):
+            self._draw_fireball(surf, fb)
+        if entrance:
+            # 登场聚光：四周压暗，首领随后重新画在暗幕之上（不被压暗）
+            self._draw_spotlight(surf, boss)
+            self._draw_boss(surf, boss)
+
+        # 坠地冲击尘土（画在角色之上，形成前扬感）
+        self._update_dust(dt)
+        self._draw_dust(surf)
 
         # 前景层画在角色之后，形成纵深遮挡
         self._blit_layer(surf, self._prep_layer(*FOREGROUND_LAYER))
+
+        # 大招 30% 暗化：叠加在 15% 背景暗化之上，覆盖整个世界（含玩家），
+        # HUD 在 draw_hud 中绘制于其后，不受影响。
+        if ultimate_dim > 0.0:
+            ratio = float(DATA.boss["dim"]["ultimate_ratio"])
+            self._dim_overlay(surf, ratio * min(1.0, max(0.0, ultimate_dim)))
+
+    @staticmethod
+    def _dim_overlay(surf: pygame.Surface, ratio: float) -> None:
+        """以黑色半透明层实现亮度降低，ratio 为降低比例。"""
+        if ratio <= 0.0:
+            return
+        layer = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        layer.fill((0, 0, 0, int(255 * min(1.0, ratio))))
+        surf.blit(layer, (0, 0))
 
     # ------------------------------------------------------------------ 背景
     def _sky_surface(self) -> pygame.Surface:
@@ -312,17 +575,50 @@ class Renderer:
             return "run", RUN_CYCLE[int(self._anim_dist / 0.45) % len(RUN_CYCLE)]
         return "run", 0        # 缺 idle 素材，暂以跑动首帧站立
 
-    def _draw_player(self, surf: pygame.Surface, player, combat) -> None:
+    def _draw_dash_trail(self, surf: pygame.Surface, player, x: int, y: int) -> None:
+        """抢步闪行光轨：沿弹道反方向的渐隐残影，纯表现、基于 dash 计时。"""
+        m = DATA.motion
+        total = max(1e-6, float(m["dash_duration_ms"]) / 1000.0)
+        prog = 1.0 - max(0.0, player.dash_t) / total     # 0→1
+        f = 1 if player.facing > 0 else -1
+        spr = self.assets.player("run", 0)
+        if spr is None:
+            w = int(player.WIDTH * PIXELS_PER_UNIT)
+            h = int(player.STAND_H * PIXELS_PER_UNIT)
+        for i in range(1, 5):
+            back = i * int(0.28 * PIXELS_PER_UNIT)        # 身后每 11px 一段
+            tx = x - f * back
+            alpha = int(150 * (1.0 - i / 5.0) * (1.0 - 0.35 * prog))
+            if alpha <= 0:
+                continue
+            if spr is not None:
+                img = self.assets.tinted(spr, (60, 150, 190))
+                img = self.assets.scaled(img, spr.get_width(), spr.get_height())
+                if f < 0:
+                    img = self.assets.flipped(img)
+                img = img.copy()
+                img.set_alpha(alpha)
+                rect = img.get_rect(midbottom=(tx, y))
+                surf.blit(img, rect)
+            else:
+                ghost = pygame.Surface((w, h), pygame.SRCALPHA)
+                pygame.draw.rect(ghost, (120, 210, 240, alpha),
+                                 pygame.Rect(0, 0, w, h), border_radius=4)
+                surf.blit(ghost, (tx - w // 2, y - h))
+
+    def _draw_player(self, surf: pygame.Surface, player, combat, debug: bool = False) -> None:
         x, y = self.cam.to_screen(player.x, player.y)
         state, frame = self._player_state(player, combat)
         spr = self.assets.player(state, frame) if state else None
         tint = (70, 55, 0) if player.invincible else None
         yscale = 0.55 if player.sliding else 1.0
+        if player.dash_t > 0.0:
+            self._draw_dash_trail(surf, player, x, y)
         if not self._blit_actor(surf, spr, x, y, player.facing, yscale, tint):
             self._draw_player_fallback(surf, player)
 
-        # 攻击判定框提示（便于调参）
-        if combat.attack_id and combat.phase in ("active", "startup"):
+        # 攻击判定框只在调试面板打开时绘制，常规游玩不叠加任何东西在角色上
+        if debug and combat.attack_id and combat.phase in ("active", "startup"):
             box = combat.hitbox(player)
             bx, by = self.cam.to_screen(box.x, box.y + box.h)
             color = GOLD if combat.phase == "active" else DIM
@@ -341,6 +637,250 @@ class Renderer:
         f = 1 if player.facing > 0 else -1
         pygame.draw.circle(surf, GOLD, (x + f * int(w * 0.22), y + int(h * 0.38)), 3)
 
+    # ------------------------------------------------------------------ 首领与投射物
+    def _draw_boss(self, surf: pygame.Surface, boss) -> None:
+        """按素材锚点绘制灯笼魇；死亡第 5 帧起整体压暗（素材本身已熄灯）。
+
+        战败坠地时绕自身锚点缓慢旋转（boss.death_rot_deg），坠地拖尾残影
+        画在本体下方；锚点位置用 boss_art 的同一套公式回算，保证旋转后
+        灯笼边缘仍然贴地。
+
+        登场演出时：灯笼自下而上逐段点亮（未点亮处压暗），并从 scale_from
+        缓慢长到正常大小；血条与名字牌在演出结束后才出现。
+        """
+        x, anchor_y = self.cam.to_screen(boss.x, boss.y)
+        entrance = getattr(boss, "entrance_state", "idle") == "running"
+        scale = BOSS_RENDER_SCALE            # 512px 源 → 约 317px 显示
+        rot = float(getattr(boss, "death_rot_deg", 0.0)) if boss.dead else 0.0
+        if boss.dead:
+            self._draw_boss_trail(surf, boss)
+        spr = self.assets.boss(boss.anim_name, boss.frame)
+        tint = (150, 20, 20) if boss.hit_flash_t > 0 else None
+        drawn = False
+        if spr is not None:
+            base = self.assets.scaled(spr, int(spr.get_width() * scale), int(spr.get_height() * scale))
+            if boss.facing < 0:
+                base = self.assets.flipped(base)
+            if entrance:
+                # 登场：灯笼逐段点亮，未点亮的部分压暗成剪影
+                ent = DATA.boss.get("entrance", {})
+                base = light_bands(base, float(boss.entrance_lit),
+                                   bands=int(ent.get("light_bands", 5)),
+                                   dim=float(ent.get("light_dim", 0.22)))
+            if abs(rot) > 0.01:
+                eff = effective_rotation(rot, boss.facing)
+                img = pygame.transform.rotate(base, eff)
+                ax, ay = rotated_anchor_px(base.get_width(), base.get_height(),
+                                           img.get_size(), eff, flipped=boss.facing < 0)
+            else:
+                img = base
+                ax = BOSS_ANCHOR[0] * img.get_width()
+                ay = BOSS_ANCHOR[1] * img.get_height()
+            if tint is not None:
+                img = self.assets.tinted(img, tint)
+            if boss.dead:
+                # 熄灯定格：整体压暗到约三成亮度，强化「熄灭」观感
+                img = img.copy()
+                img.fill((70, 70, 85), special_flags=pygame.BLEND_RGB_MULT)
+            if entrance:
+                # 登场：由小长到正常大小（锚点按新尺寸回算，位置不跳）
+                esc = float(boss.entrance_scale)
+                if abs(esc - 1.0) > 0.005:
+                    nw = max(1, int(img.get_width() * esc))
+                    nh = max(1, int(img.get_height() * esc))
+                    img = pygame.transform.scale(img, (nw, nh))
+                    ax = BOSS_ANCHOR[0] * nw
+                    ay = BOSS_ANCHOR[1] * nh
+            surf.blit(img, (x - ax, anchor_y - ay))
+            drawn = True
+        if not drawn:
+            self._draw_boss_fallback(surf, boss, x, anchor_y)
+
+        if boss.dead:
+            self._draw_boss_sparks(surf, boss)     # 余烬火星画在灯笼之前
+            return                          # 击败坠地后：熄灭定格，血条/护盾条/前摇警示全部移除
+
+        if entrance:
+            self._draw_boss_halo(surf, x, anchor_y, float(boss.entrance_lit))
+            return                          # 登场演出中：血条/名字牌暂不出现
+
+        # 灯笼主体血条（阶段分段）+ 上方白色护盾条
+        bw = 220
+        by = anchor_y - int(2.9 * PIXELS_PER_UNIT)
+        if boss.max_shield > 0.0 and not boss.shield_broken:
+            sy = by - 12
+            pygame.draw.rect(surf, (70, 70, 78), pygame.Rect(x - bw // 2, sy, bw, 6))
+            shield_w = int(bw * max(0.0, boss.shield / boss.max_shield))
+            if shield_w > 0:
+                pygame.draw.rect(surf, WHITE, pygame.Rect(x - bw // 2, sy, shield_w, 6))
+            pygame.draw.rect(surf, (200, 200, 205), pygame.Rect(x - bw // 2, sy, bw, 6), 1)
+        pygame.draw.rect(surf, (40, 20, 20), pygame.Rect(x - bw // 2, by, bw, 8))
+        pygame.draw.rect(surf, RED, pygame.Rect(x - bw // 2, by, int(bw * max(0.0, boss.hp / boss.max_hp)), 8))
+        pygame.draw.rect(surf, GOLD, pygame.Rect(x - bw // 2, by, bw, 8), 1)
+        lab = self.font_s.render(f"{boss.name} · {boss.phase_name}", True, GOLD)
+        plate_w = lab.get_width() + 12
+        name_plate = pygame.Surface((plate_w, lab.get_height() + 4), pygame.SRCALPHA)
+        name_plate.fill((0, 0, 0, 120))
+        surf.blit(name_plate, (x - plate_w // 2, by - 24))
+        surf.blit(lab, (x - lab.get_width() // 2, by - 22))
+
+        # 前摇警示：与巡逻兵一致，蓄力条满即命中
+        if boss.is_attacking and boss.startup_s > 0.0:
+            prog = max(0.0, min(1.0, boss.t / boss.startup_s))
+            pygame.draw.rect(surf, ORANGE, pygame.Rect(x - 24, by - 10, int(48 * prog), 4))
+            pygame.draw.circle(surf, ORANGE, (x, by - 18), 5)
+
+    # ------------------------------------------------------------------ 登场演出
+    @staticmethod
+    def _radial_rings(surf: pygame.Surface, cx: float, cy: float,
+                      r0: float, r1: float, a0: int, a1: int,
+                      color=(0, 0, 0), steps: int = 28) -> None:
+        """用同心环铺出径向渐变。
+
+        环与环互不重叠，因此每圈的 alpha 不会被叠加，可以得到干净的衰减：
+        a0 → a1 为半径 r0 → r1 处的 alpha 变化。
+        """
+        span = max(1.0, r1 - r0)
+        step = span / max(1, steps)
+        for i in range(steps):
+            ra = r0 + i * step
+            t = i / max(1, steps - 1)
+            a = int(round(a0 + (a1 - a0) * t))
+            if a <= 0:
+                continue
+            pygame.draw.circle(surf, (color[0], color[1], color[2], a),
+                               (int(cx), int(cy)), int(ra + step),
+                               max(1, int(step) + 1))
+
+    def _halo_surface(self, r: int) -> pygame.Surface:
+        """复用的光晕画布（半透明），避免每帧新建大表面。"""
+        if self._halo_surf is None or self._halo_surf.get_width() != r * 2:
+            self._halo_surf = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+        return self._halo_surf
+
+    def _spot_surface(self) -> pygame.Surface:
+        """复用的聚光压暗画布（整屏半透明）。"""
+        if self._spot_surf is None:
+            self._spot_surf = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        return self._spot_surf
+
+    def _draw_boss_halo(self, surf: pygame.Surface, cx: int, cy: int, lit: float) -> None:
+        """灯笼点亮时的暖色光晕：由中心向外衰减。"""
+        if lit <= 0.02:
+            return
+        r = 240
+        layer = self._halo_surface(r)
+        layer.fill((0, 0, 0, 0))
+        self._radial_rings(layer, r, r, 10.0, float(r), int(150 * lit), 0,
+                           color=(255, 168, 74), steps=26)
+        surf.blit(layer, (cx - r, cy - r))
+
+    def _spot_strength(self, boss) -> float:
+        """聚光强度：推镜时淡入，尾声时淡出。"""
+        ent = DATA.boss.get("entrance", {})
+        dur = max(0.1, float(ent.get("duration_s", 2.6)))
+        t = float(getattr(boss, "entrance_t", 0.0))
+        fade_in = min(1.0, t / 0.35)
+        fade_out = min(1.0, max(0.0, (dur - t) / 0.80))
+        return fade_in * fade_out
+
+    def _draw_spotlight(self, surf: pygame.Surface, boss) -> None:
+        """登场聚光：四周压暗，把视线压到首领身上。"""
+        ent = DATA.boss.get("entrance", {})
+        if not ent.get("spotlight", True):
+            return
+        strength = self._spot_strength(boss)
+        if strength <= 0.01:
+            return
+        radius = float(ent.get("spot_radius", 430))
+        alpha = int(float(ent.get("spot_alpha", 150)) * strength)
+        layer = self._spot_surface()
+        layer.fill((0, 0, 0, 0))
+        x, y = self.cam.to_screen(boss.x, boss.y)
+        # 内圈：亮度由中心向外爬升；外圈：保持同样的暗度铺到屏幕四角
+        self._radial_rings(layer, x, y, radius * 0.34, radius, 0, alpha,
+                           color=(0, 0, 0), steps=26)
+        far = max(radius * 2.0, 1700.0)
+        self._radial_rings(layer, x, y, radius, far, alpha, alpha,
+                           color=(0, 0, 0), steps=26)
+        surf.blit(layer, (0, 0))
+
+    def _draw_boss_trail(self, surf: pygame.Surface, boss) -> None:
+        """坠地拖尾：沿坠落轨迹留下渐隐的灯笼残影（余烬色）。
+
+        采样之间的角度差很小（每秒约 18°），因此整串残影共用同一张旋转图，
+        只改 alpha，既看不出差别也省下逐帧旋转的开销。
+        """
+        trail = getattr(boss, "death_trail", None)
+        if not trail:
+            return
+        fx = DATA.boss.get("death_fx", {})
+        life = max(0.05, float(fx.get("trail_life_s", 0.45)))
+        spr = self.assets.boss("death", boss.frame)
+        if spr is None:
+            return
+        scale = BOSS_RENDER_SCALE
+        base = self.assets.scaled(spr, int(spr.get_width() * scale), int(spr.get_height() * scale))
+        if boss.facing < 0:
+            base = self.assets.flipped(base)
+        eff = effective_rotation(float(trail[-1]["rot"]), boss.facing)
+        img = pygame.transform.rotate(base, eff)
+        # 余烬化：加色叠一层暖光，形成熄灭灯笼的余温拖尾
+        img = img.copy()
+        img.fill((96, 42, 14), special_flags=pygame.BLEND_RGB_ADD)
+        ax, ay = rotated_anchor_px(base.get_width(), base.get_height(),
+                                   img.get_size(), eff, flipped=boss.facing < 0)
+        for s in trail:
+            k = 1.0 - max(0.0, min(1.0, float(s["age"]) / life))
+            alpha = int(120 * k * k)
+            if alpha <= 3:
+                continue
+            img.set_alpha(alpha)
+            gx, gy = self.cam.to_screen(float(s["x"]), float(s["y"]))
+            surf.blit(img, (gx - ax, gy - ay))
+        img.set_alpha(None)
+
+    def _draw_boss_sparks(self, surf: pygame.Surface, boss) -> None:
+        """坠落余烬：画在灯笼之前，形成从身上甩出的火星拖尾。"""
+        for s in getattr(boss, "death_sparks", ()) or ():
+            k = 1.0 - max(0.0, min(1.0, float(s["age"]) / max(1e-6, float(s["life"]))))
+            x, y = self.cam.to_screen(float(s["x"]), float(s["y"]))
+            r = max(1, int(float(s["r"]) * (0.4 + 0.6 * k)))
+            if r >= 2:
+                pygame.draw.circle(surf, (255, 168, 62), (x, y), r)
+            pygame.draw.circle(surf, (255, 240, 205), (x, y), 1)
+
+    def _draw_boss_fallback(self, surf, boss, x: int, y: int) -> None:
+        """缺图回退：红色圆灯 + 金环，保证功能可验收。"""
+        r = int(1.0 * PIXELS_PER_UNIT)
+        col = (90, 18, 24) if boss.dead else ((220, 40, 50) if boss.hit_flash_t <= 0 else (255, 120, 120))
+        pygame.draw.circle(surf, col, (x, y - r), r)
+        pygame.draw.circle(surf, GOLD, (x, y - r), r, 3)
+        pygame.draw.circle(surf, ORANGE, (x, y - r), r // 3)
+
+    def _draw_fireball(self, surf: pygame.Surface, fb) -> None:
+        x, y = self.cam.to_screen(fb.x, fb.y)
+        size = fb.render_px
+        # 按飞行方向取对应朝向的素材：火焰尾迹与弹道一致。
+        # 反弹后 owner=player 且 vx 反向，自动切换到相反方向的帧。
+        spr = self.assets.boss_fireball(fb.vx, fb.frame)
+        if spr is not None:
+            img = self.assets.scaled(spr, size, size)
+            if fb.owner == "player":
+                # 反弹火球：青白色调标识归属，朝向仍由 vx 决定
+                img = self.assets.tinted(img, (0, 70, 80))
+            if fb.state == "dying":
+                k = max(0.0, 1.0 - fb.die_t / 0.08)
+                img = self.assets.scaled(img, max(1, int(size * k)), max(1, int(size * k)))
+            surf.blit(img, img.get_rect(center=(x, y)))
+            return
+        # 缺图回退
+        col = (90, 200, 210) if fb.owner == "player" else ORANGE
+        base_r = max(6, int(fb.radius * PIXELS_PER_UNIT))
+        radius = base_r if fb.state != "dying" else max(2, int(base_r * max(0.0, 1.0 - fb.die_t / 0.08)))
+        pygame.draw.circle(surf, col, (x, y), radius)
+        pygame.draw.circle(surf, GOLD, (x, y), max(2, radius // 2))
+
     def _draw_enemy(self, surf: pygame.Surface, e) -> None:
         x, y = self.cam.to_screen(e.x, e.y)
         if e.dead:
@@ -349,7 +889,7 @@ class Renderer:
             self._blit_actor(surf, self.assets.enemy("defeat", int(e.death_t / 0.12)), x, y, e.facing)
             return
 
-        state = {"patrol": "walk", "startup": "attack1", "active": "attack2",
+        state = {"patrol": "walk", "chase": "walk", "startup": "attack1", "active": "attack2",
                  "recovery": "attack1", "stun": "block"}.get(e.state)
         tint = (140, 20, 20) if e.hit_flash_t > 0 else None
         if not self._blit_actor(surf, self.assets.enemy(state) if state else None, x, y, e.facing, 1.0, tint):
@@ -381,98 +921,174 @@ class Renderer:
         pygame.draw.rect(surf, DARK, pygame.Rect(x - w // 2, y, w, h), 2, border_radius=4)
 
     # ------------------------------------------------------------------ HUD
-    def draw_hud(self, surf, player, energy, judgement, combat, music, elapsed, level) -> None:
-        self._bar(surf, 24, 24, 240, 16, player.hp / float(DATA.combat["player_hp"]), RED, "生命")
-        self._bar(surf, 24, 54, 240, 16, energy.ratio, GOLD, "鼓劲")
-        if energy.full:
-            pygame.draw.rect(surf, GOLD, pygame.Rect(22, 52, 244, 20), 2)
+    def draw_hud(self, surf, player, energy, combat, elapsed, level,
+                 streak: int = 0, status: str = "", status_color=GOLD,
+                 dt: float = 0.0) -> None:
+        """常规 HUD：左上生命/鼓劲、右上统计、下沿唯一状态条。
 
-        t1 = self.font_m.render(f"槌花 {combat.hit_count}", True, WHITE)
-        surf.blit(t1, (SCREEN_W - 40 - t1.get_width(), 24))
-        t2 = self.font_m.render(f"用时 {elapsed:5.1f}s / 目标 {level.target_time_s:.0f}s", True, WHITE)
-        surf.blit(t2, (SCREEN_W - 40 - t2.get_width(), 52))
+        不接收 music / judgement：节拍与合拍结果只通过音频传达，
+        中央游玩区不绘制任何界面元素。dt 驱动资源条特效，默认 0 兼容测试调用。
+        """
+        # 左上：常驻资源读数（颜色/特效由 BarFx 计算，数值本身完全不改动）
+        self._energy_fx.scale = float(energy.max)
+        self._bar(surf, 24, 24, 240, 16, self._hp_fx,
+                  player.hp / float(DATA.combat["player_hp"]), "生命", dt)
+        self._bar(surf, 24, 54, 240, 16, self._energy_fx, energy.ratio, "鼓劲", dt)
 
-        # 板式与合拍连段
-        lay = self.font_m.render(f"{music.layer_name}  {music.bpm:.0f} BPM", True, GOLD if music.switch_flashing else WHITE)
-        surf.blit(lay, (SCREEN_W - 40 - lay.get_width(), 80))
-        st = self.font_m.render(f"合拍连段 {judgement.streak}", True, GOLD if judgement.streak >= 4 else GREY)
-        surf.blit(st, (SCREEN_W - 40 - st.get_width(), 108))
+        # 右上：常驻统计（不再显示板式 / BPM / 拍相位）
+        t1 = self.font_m.render(f"槌花 {combat.hit_count}   合拍连段 {streak}", True, WHITE)
+        t2 = self.font_m.render(f"用时 {elapsed:5.1f}s / 目标 {level.target_time_s:.0f}s", True, GREY)
+        plate_w = max(t1.get_width(), t2.get_width()) + 24
+        plate = pygame.Surface((plate_w, 62), pygame.SRCALPHA)
+        plate.fill((0, 0, 0, 115))
+        surf.blit(plate, (SCREEN_W - 12 - plate_w, 16))
+        surf.blit(t1, (SCREEN_W - 24 - t1.get_width(), 24))
+        surf.blit(t2, (SCREEN_W - 24 - t2.get_width(), 54))
 
-        if energy.can_finish(judgement.streak):
-            hint = self.font_m.render("满堂彩就绪 — 按 F", True, GOLD)
-            surf.blit(hint, (SCREEN_W // 2 - hint.get_width() // 2, 92))
+        self._draw_status(surf, status, status_color)
 
-        self._draw_beat_strip(surf, music)
-        self._draw_judge_circle(surf, music, judgement)
+    @staticmethod
+    def _bar_color(fx: BarFx, ratio: float) -> tuple[int, int, int]:
+        """颜色只由当前值与内部动画时钟决定，与玩法数值无关。"""
+        ratio = max(0.0, min(1.0, float(ratio)))
+        if fx.kind == "hp":
+            if ratio <= 1e-3:
+                return BAR_HP_EMPTY
+            if ratio > 0.60:
+                return BAR_HP_HIGH
+            if ratio > 0.30:
+                return BAR_HP_MID
+            hz = 5.0 if ratio <= 0.15 else 3.3
+            wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * hz * fx.clock)
+            return _mix(BAR_HP_DARK, BAR_HP_LOW, 0.15 + 0.85 * wave)
+        if ratio >= 1.0 - 1e-6:
+            return BAR_EN_FULL
+        if ratio >= 0.75:
+            return BAR_EN_HIGH
+        if ratio >= 0.25:
+            return BAR_EN_MID
+        return BAR_EN_LOW
 
-    def _bar(self, surf, x, y, w, h, ratio, color, label) -> None:
-        pygame.draw.rect(surf, (40, 40, 44), pygame.Rect(x, y, w, h), border_radius=3)
-        pygame.draw.rect(surf, color, pygame.Rect(x, y, int(w * max(0.0, min(1.0, ratio))), h), border_radius=3)
-        pygame.draw.rect(surf, (90, 90, 96), pygame.Rect(x, y, w, h), 1, border_radius=3)
+    @staticmethod
+    def _bar_sweep(ov: pygame.Surface, rect: pygame.Rect, clock: float,
+                   period: float, color, max_alpha: int) -> None:
+        """低透明度高光沿条面扫过；周期与相位完全由内部时钟决定。"""
+        phase = (clock % max(0.01, period)) / max(0.01, period)
+        sx = rect.left - 32 + int(phase * (rect.width + 64))
+        clip = ov.get_clip()
+        ov.set_clip(rect)
+        for i, factor in enumerate((0.25, 0.6, 1.0)):
+            a = int(max_alpha * factor)
+            pygame.draw.rect(ov, (*color, a),
+                             pygame.Rect(sx + i * 8, rect.top, 8, rect.height))
+        ov.set_clip(clip)
+
+    def _bar(self, surf, x, y, w, h, fx: BarFx, ratio: float,
+             label: str, dt: float = 0.0) -> None:
+        """绘制一条资源条：静态配色分层 + 事件驱动特效，全部约束在条外扩 4px 内。"""
+        fx.update(ratio, dt)
+        ratio = max(0.0, min(1.0, float(ratio)))
+        color = self._bar_color(fx, ratio)
+
+        shake_x = x
+        if fx.shake_t > 0.0:
+            amp = BAR_SHAKE_PX * fx.shake_t / BAR_SHAKE_S
+            shake_x += int(round(amp * math.sin(fx.clock * 2.0 * math.pi * 28.0)))
+        rect = pygame.Rect(shake_x, y, w, h)
+        pygame.draw.rect(surf, (40, 40, 44), rect, border_radius=3)
+        fill_w = int(w * max(0.0, min(1.0, fx.shown)))
+        if fill_w > 0:
+            pygame.draw.rect(surf, color, pygame.Rect(shake_x, y, fill_w, h), border_radius=3)
+        pygame.draw.rect(surf, (90, 90, 96), rect, 1, border_radius=3)
+
+        ov = pygame.Surface((w + 8, h + 8), pygame.SRCALPHA)
+        bar_local = pygame.Rect(4, 4, w, h)
+        ov.set_clip(bar_local)
+
+        # 残影：旧值到新值之间正在收缩的一段，直观显示「掉了多少 / 消耗了多少」
+        if fx.ghost_t > 0.0 and fx.ghost_from > ratio:
+            hi = ratio + (fx.ghost_from - ratio) * (fx.ghost_t / fx.ghost_duration)
+            gw = max(1, int((hi - ratio) * w))
+            ghost_col = (70, 14, 22) if fx.kind == "hp" else (120, 66, 12)
+            pygame.draw.rect(ov, (*ghost_col, 205),
+                             pygame.Rect(4 + int(ratio * w), 4, gw, h))
+
+        # 白闪 / 回血扫光 / 满堂彩横扫
+        if fx.flash_t > 0.0:
+            alpha = int(210 * fx.flash_t / fx.flash_duration)
+            if fx.sweep:
+                self._bar_sweep(ov, bar_local, fx.clock, max(0.05, fx.flash_duration),
+                                fx.flash_color, alpha)
+            else:
+                pygame.draw.rect(ov, (*fx.flash_color, alpha), bar_local)
+
+        # 满槽常驻高光扫过（1.2s 周期，alpha 140 以在明亮背景上仍清晰可见）
+        if fx.kind == "energy" and ratio >= 1.0 - 1e-6:
+            self._bar_sweep(ov, bar_local, fx.clock, BAR_FULL_SWEEP_S, (255, 240, 190), 140)
+
+        # 大增量粒子：沿条面从边缘向后散出，全部裁剪在条内
+        if fx.particle_t > 0.0:
+            age = BAR_PARTICLE_S - fx.particle_t
+            for i in range(3):
+                px = 4 + fill_w - int(age * (46 + 18 * i))
+                py = 4 + h * (0.25 + 0.25 * i) + 3.0 * math.sin(age * 26.0 + i)
+                if bar_local.left <= px <= bar_local.right:
+                    a = int(220 * max(0.0, 1.0 - age / BAR_PARTICLE_S))
+                    pygame.draw.circle(ov, (255, 232, 150, a), (int(px), int(py)), 2)
+
+        # 鼓劲领先边缘：主动获得为亮金，衰减为琥珀褐
+        if fx.kind == "energy" and fill_w > 0:
+            edge_w = min(6, w - max(0, fill_w - 6))
+            edge_col = (150, 88, 20, 190) if fx.decay else (255, 215, 90, 210)
+            pygame.draw.rect(ov, edge_col,
+                             pygame.Rect(4 + max(0, fill_w - 6), 4, edge_w, h))
+        ov.set_clip(None)
+
+        # 低血警示描边 / 满槽双层脉冲描边（外扩不超过 4px）
+        if fx.kind == "hp" and 0.0 < ratio <= 0.30:
+            hz = 5.0 if ratio <= 0.15 else 3.3
+            wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * hz * fx.clock)
+            pygame.draw.rect(ov, (*GOLD, int(90 + 150 * wave)),
+                             pygame.Rect(2, 2, w + 4, h + 4), 2)
+        if fx.kind == "energy" and ratio >= 1.0 - 1e-6:
+            wave = 0.5 + 0.5 * math.sin(2.0 * math.pi * 2.0 * fx.clock)
+            pygame.draw.rect(ov, (*BAR_EN_FULL, int(110 + 130 * wave)),
+                             pygame.Rect(2, 2, w + 4, h + 4), 2)
+            pygame.draw.rect(ov, (*BAR_EN_FULL, int(60 + 90 * wave)),
+                             pygame.Rect(0, 0, w + 8, h + 8), 1)
+        surf.blit(ov, (shake_x - 4, y - 4))
+
         lab = self.font_s.render(label, True, WHITE)
         surf.blit(lab, (x + w + 10, y))
 
-    def _draw_beat_strip(self, surf, music) -> None:
-        """小节内 4 拍指示：第 1、3 拍为判定点（描金）。"""
-        cx = SCREEN_W // 2
-        y = 28
-        gap = 46
-        b = music.beat_in_bar(music.beat_pos)
-        for i in range(DATA.bar_beats):
-            x = cx - gap * 1.5 + i * gap
-            is_judge = i in DATA.judge_offsets_in_bar
-            near = abs(b - i) < 0.5 or abs(b - i - DATA.bar_beats) < 0.5
-            r = 13 if is_judge else 9
-            col = GOLD if is_judge else DIM
-            if near:
-                col = WHITE
-                r += 3
-            pygame.draw.circle(surf, col, (int(x), y), r, 2 if is_judge else 1)
-            if is_judge:
-                pygame.draw.circle(surf, GOLD, (int(x), y), 3)
-
-    def _draw_judge_circle(self, surf, music, judgement) -> None:
-        """锣钹形判定圈：随鼓点收缩，命中时闪反馈色。"""
-        b = music.beat_pos
-        beat_ms = 60000.0 / music.bpm
-        base = int(b)
-        cands = [c for c in (base, base + 1, base + 2, base + 3) if c % DATA.bar_beats in DATA.judge_offsets_in_bar]
-        nxt = min(cands) if cands else base
-        if nxt < b:
-            nxt += DATA.bar_beats
-        t_to = (nxt - b) * beat_ms / 1000.0
-        interval = beat_ms * 2 / 1000.0
-        prog = max(0.0, min(1.0, 1.0 - t_to / interval))
-
-        cx, cy = SCREEN_W // 2, int(SCREEN_H * 0.62)
-        r_out = 78
-        r = int(r_out - (r_out - 26) * prog)
-        col = GOLD
-        flash = getattr(judgement, "_flash", None)
-        if flash and flash[0] > 0:
-            col = {"perfect": GOLD, "good": WHITE, "off": ORANGE}.get(flash[1], GOLD)
-        pygame.draw.circle(surf, col, (cx, cy), r, 3)
-        pygame.draw.circle(surf, DIM, (cx, cy), 22, 2)
-        pygame.draw.circle(surf, col, (cx, cy), 8)
-
-        if judgement.last is not None and getattr(judgement, "_flash", None) and judgement._flash[0] > 0:
-            txt = {"perfect": "完美合拍", "good": "合拍", "off": "未合拍"}[judgement.last.grade]
-            lab = self.font_l.render(txt, True, col)
-            surf.blit(lab, (cx - lab.get_width() // 2, cy + 96))
+    def _draw_status(self, surf, text: str, color) -> None:
+        """下沿唯一状态条：瞬态消息、满堂彩提示与 Boss 提示共用，无内容时不绘制。"""
+        if not text:
+            return
+        lab = self.font_m.render(text, True, color)
+        box_w = min(SCREEN_W - 48, lab.get_width() + 32)
+        x = (SCREEN_W - box_w) // 2
+        plate = pygame.Surface((box_w, 34), pygame.SRCALPHA)
+        plate.fill((0, 0, 0, 170))
+        pygame.draw.rect(plate, (*color[:3], 210), pygame.Rect(0, 0, box_w, 34), 1)
+        surf.blit(plate, (x, HUD_STATUS_Y))
+        surf.blit(lab, (x + (box_w - lab.get_width()) // 2, HUD_STATUS_Y + 5))
 
     # ------------------------------------------------------------------ 面板
-    def draw_debug_panel(self, surf, lines: list[str], title: str = "判定调试面板") -> None:
+    def draw_debug_panel(self, surf, lines: list[str], title: str = "运行诊断面板 (F1)") -> None:
         pad = 10
         w = 470
         h = 24 + len(lines) * 20
+        x = 16
+        y = SCREEN_H - h - 16 - HUD_STATUS_BAND_H   # 不占用下沿状态条
         panel = pygame.Surface((w, h), pygame.SRCALPHA)
         panel.fill((0, 0, 0, 185))
-        surf.blit(panel, (16, SCREEN_H - h - 16))
+        surf.blit(panel, (x, y))
         t = self.font_m.render(title, True, GOLD)
-        surf.blit(t, (16 + pad, SCREEN_H - h - 16 + 4))
+        surf.blit(t, (x + pad, y + 4))
         for i, ln in enumerate(lines):
             s = self.font_s.render(ln, True, WHITE)
-            surf.blit(s, (16 + pad, SCREEN_H - h - 16 + 26 + i * 20))
+            surf.blit(s, (x + pad, y + 26 + i * 20))
 
     def draw_feel_panel(self, surf, rows: list[tuple[str, str]], selected: int) -> None:
         w = 430

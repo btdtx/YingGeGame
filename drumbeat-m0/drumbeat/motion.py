@@ -67,7 +67,11 @@ class PlayerBody:
         self.speed_boost_t = 0.0
         self.speed_boost = 1.0
         self.dead = False
-        self.hp = float(DATA.combat["player_hp"])
+        self.max_hp = float(DATA.combat["player_hp"])
+        self.hp = self.max_hp
+        self.character_id = ""
+        self.passive_regen_pct = 0.0     # 每秒回复最大生命值的比例，由角色被动设置
+        self.hurt_flash_t = 0.0          # 受击闪白剩余时间（Boss 战反馈）
 
         self._jump_held = False
 
@@ -92,6 +96,11 @@ class PlayerBody:
         return base * self.speed_boost
 
     # ------------------------------------------------------------------ 动作
+    def set_character(self, character_id: str, regen_pct_per_s: float = 0.0) -> None:
+        """应用角色被动；英歌少年的「不灭之志」为每秒回复 1% 最大生命。"""
+        self.character_id = character_id
+        self.passive_regen_pct = max(0.0, float(regen_pct_per_s))
+
     def request_jump(self) -> None:
         self.jump_buffer_t = float(DATA.assist["jump_buffer_ms"]) / 1000.0
 
@@ -123,12 +132,13 @@ class PlayerBody:
         self.vx = 0.0
         self.vy = 0.0
         self.dead = False
-        self.hp = float(DATA.combat["player_hp"])
+        self.hp = self.max_hp
         self.invincible_t = 1.0
         self.dash_t = 0.0
         self.dash_cd = 0.0
         self.sliding = False
         self.jumps_used = 0
+        self.hurt_flash_t = 0.0
 
     # ------------------------------------------------------------------ 步进
     def step(self, dt: float, dir_x: float, jump_held: bool, down_held: bool, dash_lock: bool) -> None:
@@ -139,10 +149,16 @@ class PlayerBody:
         # 计时器
         self.dash_cd = max(0.0, self.dash_cd - dt)
         self.invincible_t = max(0.0, self.invincible_t - dt)
+        self.hurt_flash_t = max(0.0, self.hurt_flash_t - dt)
         self.jump_buffer_t = max(0.0, self.jump_buffer_t - dt)
         self.speed_boost_t = max(0.0, self.speed_boost_t - dt)
         if self.speed_boost_t <= 0.0:
             self.speed_boost = 1.0
+
+        # 角色被动：按最大生命值的固定比例持续回复，严格钳位到上限
+        if self.passive_regen_pct > 0.0 and self.hp < self.max_hp:
+            self.hp = min(self.max_hp,
+                          self.hp + self.max_hp * self.passive_regen_pct * dt)
 
         if dir_x > 0.05:
             self.facing = 1
@@ -231,7 +247,8 @@ class PlayerBody:
         self.y += dy
         box = self.aabb()
         self.on_ground = False
-        for s in self.level.solid_rects:
+        # 垂直吸附只作用于地面（地面为实心，自下而上会顶到其底面）
+        for s in self.level.ground_rects:
             if box.overlaps(s):
                 if dy <= 0:
                     self.y = s.top
@@ -243,8 +260,9 @@ class PlayerBody:
                     self.vy = 0.0
                 box = self.aabb()
 
-        # 单向平台：仅下落时、且上一帧脚底在平台面之上才落地
-        for p in self.level.platform_rects:
+        # 单向平台 / 浮空横梁：仅下落且上一帧脚底在顶面之上才落地。
+        # 这样从上方落下能稳稳站在梁顶，从侧面撞上仍只是水平阻挡，不会瞬移。
+        for p in self.level.platform_rects + self.level.low_wall_rects:
             if dy <= 0 and prev_bottom >= p.top - 0.02 and self.y <= p.top:
                 box = self.aabb()
                 if box.right > p.left and box.left < p.right and self.y < p.top:

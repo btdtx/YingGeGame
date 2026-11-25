@@ -56,6 +56,7 @@
 | U-04 | `assist_enabled` / `mobile` 只存在于 `judgement.py:36-37`，全仓无赋值入口，当前恒为 `False`；属未启用的预留分支，不是缺陷。[确认] |
 | U-06 | `hud._player_state` 确认：攻击一律用 `charge.png`、站立复用 `run_0`、滑行用 `run_0` + 0.55 纵向缩放；敌人 `stun` 用 `block`、死亡用 `defeat_0..2`；没有逐招式帧动画。[确认] |
 | U-07 | T4-2 后 `PARALLAX_LAYERS` 启用 `far_4..far_1` + `cloud1`，不再使用镜像中景 `mid`；`FOREGROUND_LAYER` 仍仅 `fore`；`cloud2`、`fore_2..4` 仍未使用；`win/win_alt/lose` 未被 HUD 使用；`pixels_per_unit`、`break_wall`、`frame_data.parry` 未被逻辑/表现层消费。[确认] |
+| U-08 | U-01 为批次 1–4 历史结论：第一关最终首领「灯笼魇」现已实现（`boss.py`/`fireball.py`/`boss_lantern.json`/36 帧素材），含三阶段、破灯、火球反弹、落地销毁、擦弹/受击鼓劲与两层暗化，详见 `BOSS_SYSTEM.md`。剩余未知：Boss 结算未用 `win/lose.png`、无独立 Boss 音乐、无破灯教学关。[确认/部分待办] |
 
 ## 三、风险清单
 

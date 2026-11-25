@@ -1,11 +1,13 @@
 # 《踏鼓》启动流程、主循环与生命周期
 
 - 只读分析；未运行游戏或脚本。所有行号基于当前快照。
+- 现行补充：项目根新增 `启动游戏.bat`（双击一键启动），自动探测含 pygame 的 `.venv` 后切到 `drumbeat-m0` 执行 `run.py`；原有 `drumbeat-m0/run.bat` 保留不变。
 
 ## 一、入口矩阵
 
 | 入口 | 文件 | 用途 |
 | --- | --- | --- |
+| 用户启动（一键） | `启动游戏.bat`（项目根） | 双击即可：探测含 pygame 的 `.venv` → 切到 `drumbeat-m0` → 执行 `run.py`；失败时暂停并显示错误 |
 | 用户启动（开发） | `drumbeat-m0/run.bat` | 自动挑选能 `import pygame` 的解释器并执行 `run.py` |
 | 直接启动 | `drumbeat-m0/run.py` | 调用 `drumbeat.app.main()`，捕获异常写 `crash.log` |
 | 打包产物 | `dist/踏鼓M0.exe` | PyInstaller 以 `run.py` 为入口生成的单文件程序 |

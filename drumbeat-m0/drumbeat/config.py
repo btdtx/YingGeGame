@@ -48,6 +48,7 @@ class Data:
         self.frame = _load("frame_data.json")
         self.feel = _load("feel_params.json")
         self.level = _load("level_segment.json")
+        self.boss = _load("boss_lantern.json")
 
         self.layers = self.tempo["layers"]
         self.transition = self.tempo["transition"]
@@ -68,6 +69,7 @@ class Data:
         self.motion = self.feel["motion"]
         self.assist = self.feel["assist"]
         self.combat = self.feel["combat"]
+        self.enemy = self.feel["enemy"]
         self.judgement = self.feel["judgement"]
         self.energy = self.feel["drum_energy"]
 

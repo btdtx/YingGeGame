@@ -13,11 +13,11 @@ from .audio import AudioEngine, NullAudioEngine
 from .combat import PlayerCombat
 from .config import DATA, FIXED_DT, SCREEN_H, SCREEN_W, app_dir
 from .energy import DrumEnergy
-from .hud import GOLD, GREY, RED, WHITE, Renderer
+from .hud import GOLD, GREY, ORANGE, RED, WHITE, Renderer
 from .inputs import InputManager
 from .judgement import Judgement
 from .level import Level
-from .motion import PlayerBody
+from .motion import PlayerBody, Rect
 from .synth import Bank
 from .tempo import MusicDirector
 
@@ -34,6 +34,8 @@ CHARACTERS = [
         "title": "踏鼓 · 初阵",
         "portrait": "run",         # 立绘：取该状态素材第 0 帧（跑动首帧站立姿）
         "desc": "潮汕英歌舞的年轻鼓手，以鼓为节、以槌为刃。",
+        "passive": {"id": "buzhi_zhi_zhi", "name": "不灭之志",
+                    "regen_pct_per_s": float(DATA.combat["passive_regen_pct_per_s"])},
         "locked": False,
     },
 ]
@@ -78,7 +80,6 @@ class Game:
         self.energy = DrumEnergy()
         self.player = PlayerBody(self.level)
         self.combat = PlayerCombat(self.judgement, self.energy)
-        self.judgement._flash = (0.0, "perfect")
 
         self.elapsed = 0.0
         self.hitstop_t = 0.0
@@ -102,10 +103,15 @@ class Game:
         self._poll_window_t = time.perf_counter()
         self.message = ""
         self.message_t = 0.0
+        self.message_color = GOLD
         self.runs = 0
         self.finisher_count = 0
+        self._pending_boss_layer: str | None = None
         self._quit_requested = False
+        self._shake_buf: pygame.Surface | None = None
+        self._cinematic_lock = 0.0       # 演出锁定剩余秒数（首领登场期间锁操作）
 
+        self._apply_character()
         self.feel_params = self._build_feel_params()
         self.log_path = os.path.join(app_dir(), "playtest_log.csv")
 
@@ -128,6 +134,13 @@ class Game:
                 ctypes.WinDLL("imm32").ImmAssociateContext(hwnd, None)
         except Exception as exc:
             print(f"[warn] 关闭 IME 失败（不影响其他功能）：{exc}")
+
+    def _apply_character(self) -> None:
+        """把当前选中角色的被动注入玩家；切换角色后立即生效。"""
+        ch = next((c for c in CHARACTERS if c["id"] == self.selected_char_id), None)
+        passive = ch.get("passive", {}) if ch else {}
+        self.player.set_character(self.selected_char_id,
+                                  float(passive.get("regen_pct_per_s", 0.0)))
 
     # ------------------------------------------------------------------ 手感参数
     def _build_feel_params(self) -> list[FeelParam]:
@@ -193,6 +206,11 @@ class Game:
             self.music.reset()
             self.judgement.reset_run()
             self.energy.reset()
+            self.renderer.reset_bar_fx()
+            self.renderer.cam.clear_shake()
+            self._pending_boss_layer = None
+            self._cinematic_lock = 0.0
+            self.renderer.cam.script_x = None
             self.runs += 1
         self.player.respawn(self.level.checkpoint_x if full is False else self.level.start_x)
         self.combat.attack_id = None
@@ -246,6 +264,7 @@ class Game:
             # 确认选择（未解锁角色不可选）
             if not CHARACTERS[self.char_index]["locked"]:
                 self.selected_char_id = CHARACTERS[self.char_index]["id"]
+                self._apply_character()
                 self.show_char_menu = False
         if self._key_edge(pygame.K_ESCAPE):
             self.show_char_menu = False
@@ -301,8 +320,8 @@ class Game:
                     if self.death_t >= 1.5:
                         self.restart(full=True)
 
-            self._update_flash(real_dt)
-            self._render(t)
+            self._update_message(real_dt)
+            self._render(t, real_dt)
             pygame.display.flip()
 
             frame_i += 1
@@ -377,6 +396,8 @@ class Game:
     def _handle_input(self, frame, t: float) -> None:
         if self.state != "playing":
             return
+        if self._cinematic_lock > 0.0:
+            return                          # 登场演出期间锁定操作
         p = self.player
         if frame.just_pressed("jump"):
             p.request_jump()
@@ -399,36 +420,51 @@ class Game:
                 self.finisher_count += 1
                 self._consume_events(ev)
 
+    def _say(self, text: str, seconds: float, color=GOLD) -> None:
+        """设置下沿状态条的瞬态消息；同帧后来者覆盖前者。"""
+        self.message = text
+        self.message_t = max(0.0, float(seconds))
+        self.message_color = color
+
     def _consume_events(self, ev: dict) -> None:
         if not ev:
             return
         if ev.get("judge") is not None:
-            self._flash(ev["judge"].grade)
+            # 合拍结果只走音频反馈，不再弹出等级文字或闪烁判定圈
             self.audio.schedule(self.audio.audio_time(), self.bank.feedback[ev["judge"].grade], 0.9)
         if ev.get("parry"):
-            self.message = "合拍弹反！" if ev.get("parry_perfect") else "对击！"
-            self.message_t = 0.9
+            self._say("合拍弹反！" if ev.get("parry_perfect") else "对击！", 0.9)
             self.audio.schedule(self.audio.audio_time(), self.bank.feedback["parry"], 0.9)
         if ev.get("parry_fail"):
-            self.message = "对击过早"
-            self.message_t = 0.7
+            self._say("对击过早", 0.7, ORANGE)
             self.audio.schedule(self.audio.audio_time(), self.bank.feedback["off"], 0.7)
+        if ev.get("reflect"):
+            grade = ev["judge"].grade
+            self._say({"perfect": "完美反弹！", "good": "火球反弹！", "off": "勉强拨开"}[grade], 0.9)
         if ev.get("sfx") == "hit" and not ev.get("parry"):
             self.audio.schedule(self.audio.audio_time(), self.bank.feedback["hit"], 0.8)
         if ev.get("finisher"):
-            self.message = "满堂彩！"
-            self.message_t = 1.5
+            self._say("满堂彩！", 1.5)
         if ev.get("hitstop_ms"):
             self.hitstop_t = max(self.hitstop_t, float(ev["hitstop_ms"]) / 1000.0)
 
-    def _flash(self, grade: str) -> None:
-        self.judgement._flash = (0.28, grade)
+    def _status_line(self) -> tuple[str, tuple[int, int, int]]:
+        """下沿状态条内容：瞬态消息 > 满堂彩就绪 > Boss 破灯提示。"""
+        if self.message_t > 0.0:
+            return self.message, self.message_color
+        if self.energy.can_finish(self.judgement.streak):
+            return "满堂彩就绪 — 按 F", GOLD
+        boss = self.level.boss
+        if boss is not None and not boss.dead:
+            if not boss.shield_broken:
+                return "白灯护体 — 先破护盾", WHITE
+            if boss.vulnerable:
+                return "破灯时机！全力出槌", GOLD
+            return "灯火护体 — 待其虚弱", ORANGE
+        return "", GOLD
 
-    def _update_flash(self, dt: float) -> None:
-        f, g = self.judgement._flash
-        if f > 0:
-            self.judgement._flash = (max(0.0, f - dt), g)
-        if self.message_t > 0:
+    def _update_message(self, dt: float) -> None:
+        if self.message_t > 0.0:
             self.message_t = max(0.0, self.message_t - dt)
 
     # ------------------------------------------------------------------ 步进
@@ -442,11 +478,16 @@ class Game:
         p = self.player
         held = self.inputs.frame.held
         dir_x = (1.0 if held.get("right") else 0.0) - (1.0 if held.get("left") else 0.0)
-        p.step(dt, dir_x, bool(held.get("jump")), bool(held.get("down")), self.combat.busy)
+        jump = bool(held.get("jump"))
+        if self._cinematic_lock > 0.0:
+            # 演出期间玩家定住：镜头在首领身上，不接受移动输入
+            self._cinematic_lock = max(0.0, self._cinematic_lock - dt)
+            dir_x = 0.0
+            jump = False
+        p.step(dt, dir_x, jump, bool(held.get("down")), self.combat.busy)
 
         ev = self.combat.update(dt, p, self.level, t)
         if ev.get("judge") is not None:
-            self._flash(ev["judge"].grade)
             self.audio.schedule(t, self.bank.feedback[ev["judge"].grade], 0.9)
         if ev.get("hits"):
             self.audio.schedule(t, self.bank.feedback["hit"], 0.8)
@@ -456,35 +497,162 @@ class Game:
         for e in self.level.enemies:
             e_ev = e.update(dt, p, t)
             if e_ev.get("hit_player"):
-                if p.take_damage(e_ev["hit_player"]):
-                    self.audio.schedule(t, self.bank.feedback["hurt"], 0.8)
-                    self.message = "受击"
-                    self.message_t = 0.5
+                self._hurt_player(e_ev["hit_player"], t, "受击")
 
         # 陷阱
         box = p.aabb()
         for hz in self.level.hazard_rects:
             if box.overlaps(hz):
-                if p.take_damage(15.0):
-                    self.audio.schedule(t, self.bank.feedback["hurt"], 0.8)
-                    self.message = "尖刺"
-                    self.message_t = 0.5
+                self._hurt_player(15.0, t, "尖刺")
+
+        # Boss 触发与更新
+        if not self.level.boss_engaged and p.x >= self.level.boss_trigger_x:
+            if self.level.engage_boss():
+                self._start_boss_entrance(t)
+        boss = self.level.boss
+        if boss is not None:
+            # Boss 战不限制玩家活动范围：可在全地图自由移动
+            b_ev = boss.update(dt, p, t)
+            self._consume_boss_events(b_ev, t)
+            # 爪击命中请求：用与 hud 一致的判定盒，复用现有事件反馈
+            req = b_ev.get("melee_request")
+            if req is not None:
+                hb = Rect(req["box"].x + req["box"].w - req["reach"],
+                          req["box"].y + req["low"], req["reach"], req["high"] - req["low"])
+                if hb.overlaps(p.aabb()):
+                    self._hurt_player(req["damage"], t, "魇爪")
+
+        # 火球更新（落地优先于命中玩家，见 fireball.py）
+        for fb in list(self.level.fireballs):
+            f_ev = fb.update(dt, self.level, p, t)
+            if f_ev.get("hit_player"):
+                self._hurt_player(f_ev["hit_player"], t, "焰弹")
+            if f_ev.get("graze"):
+                self.energy.add_graze()
+                self._say("擦弹 +5", 0.5)
+            if f_ev.get("hit_boss") and boss is not None and not boss.dead:
+                dmg_ev = boss.take_damage(f_ev["hit_boss"], grade="perfect", source="reflect")
+                self._consume_boss_events(dmg_ev, t)
+                stun_s = float(f_ev.get("hit_boss_stun_s", 0.0))
+                if stun_s > 0.0:
+                    boss.stun(stun_s)
+                self.audio.schedule(t, self.bank.feedback["hit"], 0.9)
+            if f_ev.get("consumed"):
+                pass
+        self.level.fireballs = [fb for fb in self.level.fireballs if fb.state != "dead"]
 
         # 鼓劲
         self.energy.add_run(dt, p.speed)
         self.energy.update(dt)
 
-        # 音乐推进（板式由移速驱动）
+        # 音乐推进（板式由移速驱动；Boss 高潮段由事件请求极板）
         self.music.update(p.speed)
+        if self._pending_boss_layer is not None:
+            self.music.force_layer(self._pending_boss_layer)
+            self._pending_boss_layer = None
 
         if p.dead:
             self.state = "dead"
             self.death_t = 0.0
-        elif p.x >= self.level.goal_x:
+        elif (self.level.boss_engaged and boss is not None and boss.landed
+              and p.x >= self.level.goal_x):
+            # 两段式通关：Boss 已坠地熄灭，且玩家走到旗杆位置才胜利；
+            # Boss 未击败时到达旗杆无任何效果
             self.state = "cleared"
 
+    # ------------------------------------------------------------------ 受击 / Boss 反馈
+    def _hurt_player(self, amount: float, t: float, label: str) -> None:
+        """统一受击入口：扣血、击退、闪白、hitstop、受击加鼓劲。"""
+        p = self.player
+        if not p.take_damage(float(amount)):
+            return                      # 无敌 / 死亡：不扣血、不加鼓劲
+        cfg = DATA.boss["combat"]
+        p.vx += (-cfg["hurt_knockback"] if p.facing > 0 else cfg["hurt_knockback"])
+        p.hurt_flash_t = float(cfg["hurt_flash_s"])
+        self.hitstop_t = max(self.hitstop_t, float(cfg["hurt_hitstop_ms"]) / 1000.0)
+        self.energy.add_hurt()
+        self.audio.schedule(t, self.bank.feedback["hurt"], 0.8)
+        self._say(label, 0.5, RED)
+
+    def _consume_boss_events(self, ev: dict, t: float) -> None:
+        if not ev:
+            return
+        if ev.get("spawn_fireballs"):
+            for spec in ev["spawn_fireballs"]:
+                self.level.spawn_fireball(spec)
+        if ev.get("dim_start"):
+            self._say("灯笼魇 · 焰息", 0.8, ORANGE)
+        if ev.get("boss_down"):
+            self._say("灯火已熄", 2.0)
+            self.audio.schedule(t, self.bank.feedback["parry"], 0.9)
+        if ev.get("shield_break"):
+            self._say("护盾击破！灯笼魇眩晕 10 秒", 2.0, WHITE)
+        elif ev.get("shield_hit") and ev.get("boss_damage"):
+            self._say("白灯护体", 0.4, WHITE)
+        elif ev.get("boss_damage") and ev.get("guarded"):
+            self._say("灯火护体 · 待其虚弱", 0.6, ORANGE)
+        if ev.get("hunter_cast"):
+            self._say("灯笼魇 · 狂焰锁定！", 1.0, RED)
+        if ev.get("dim_full"):
+            self._pending_boss_layer = "extreme"
+        if ev.get("boss_landed"):
+            self._boss_landed(t)
+        if ev.get("entrance_done"):
+            self._say("灯笼魇 · 现阵", 1.4, RED)
+
+    # ------------------------------------------------------------------ 登场演出
+    def _start_boss_entrance(self, t: float) -> None:
+        """首领登场演出：镜头推进 + 灯笼逐段点亮 + 专属战鼓 intro。
+
+        演出期间玩家输入锁定，首领无敌且不行动；镜头由脚本接管。
+        """
+        boss = self.level.boss
+        if boss is None:
+            return
+        ent = DATA.boss.get("entrance", {})
+        boss.begin_entrance()
+        self._cinematic_lock = (float(ent.get("push_s", 0.75))
+                                + float(ent.get("hold_s", 1.05)))
+        self._say("灯笼魇 · 现阵", 1.8, RED)
+        for d in ent.get("drum", []):
+            sample = self.bank.samples.get(str(d.get("sample", "咚")))
+            if sample is None:
+                continue
+            try:
+                self.audio.schedule(t + float(d.get("t", 0.0)), sample,
+                                    float(d.get("gain", 0.9)))
+            except Exception:              # pragma: no cover - 音频不可用时静默降级
+                pass
+
+    def _update_camera(self) -> None:
+        """镜头：默认跟随玩家；首领登场演出期间改由脚本接管。"""
+        cam = self.renderer.cam
+        boss = self.level.boss
+        ent = DATA.boss.get("entrance", {})
+        if boss is not None and getattr(boss, "entrance_state", "idle") == "running":
+            push = float(ent.get("push_s", 0.75))
+            hold = float(ent.get("hold_s", 1.05))
+            focus = boss.x - float(ent.get("focus_lead", 2.2))
+            cam.script_x = focus if float(boss.entrance_t) < push + hold else self.player.x
+        else:
+            cam.script_x = None
+        cam.update(self.player, float(DATA.assist["camera_lookahead_ratio"]))
+
+    def _boss_landed(self, t: float) -> None:
+        """首领坠地：全画面轻微震动 0.5 秒 + 地面尘土 + 闷响。"""
+        fx = DATA.boss.get("death_fx", {})
+        self.renderer.cam.shake(float(fx.get("shake_px", 7.0)), float(fx.get("shake_s", 0.5)))
+        boss = self.level.boss
+        if boss is not None:
+            self.renderer.spawn_impact(boss.x, self.level.ground_top_at(boss.x))
+        try:
+            self.audio.schedule(t, self.bank.samples["咚"], 1.0)
+        except Exception:                      # pragma: no cover - 音频不可用时静默降级
+            pass
+        self._say("灯笼魇 · 倒地", 1.4)
+
     # ------------------------------------------------------------------ 渲染
-    def _render(self, t: float) -> None:
+    def _render(self, t: float, dt: float = 0.0) -> None:
         s = self.screen
         if self.state == "menu":
             if self.show_char_menu:
@@ -494,44 +662,57 @@ class Game:
             else:
                 self.renderer.draw_menu(s, self.menu_index, list(MENU_ITEMS), self.menu_t)
             return
-        self.renderer.cam.update(self.player, float(DATA.assist["camera_lookahead_ratio"]))
-        self.renderer.draw_world(s, self.level, self.player, self.combat)
-        self.renderer.draw_hud(s, self.player, self.energy, self.judgement, self.combat,
-                               self.music, self.elapsed, self.level)
+        self._update_camera()
+        self.renderer.cam.tick(dt)
+        # 全画面震动：整帧先画进缓冲，再按偏移贴到屏幕（HUD 一起抖）
+        offset = self.renderer.cam.shake_offset()
+        target = s
+        if offset is not None:
+            if self._shake_buf is None:
+                self._shake_buf = pygame.Surface((SCREEN_W, SCREEN_H))
+            target = self._shake_buf
+        boss = self.level.boss
+        ultimate = boss.ultimate_dim if boss is not None and not boss.dead else 0.0
+        self.renderer.draw_world(target, self.level, self.player, self.combat,
+                                 ultimate_dim=ultimate, debug=self.show_debug, dt=dt)
+        status, status_color = self._status_line()
+        self.renderer.draw_hud(target, self.player, self.energy, self.combat, self.elapsed, self.level,
+                               streak=self.judgement.streak, status=status, status_color=status_color,
+                               dt=dt)
 
         if self.state == "dead":
-            self.renderer.draw_center_text(s, "落阵", "1.5 秒后自动重开（按 R 立即重开）", RED)
+            self.renderer.draw_center_text(target, "落阵", "1.5 秒后自动重开（按 R 立即重开）", RED)
         elif self.state == "cleared":
             st = self.judgement.stats()
-            self.renderer.draw_center_text(s, "收阵", "", GOLD)
+            self.renderer.draw_center_text(target, "收阵", "", GOLD)
             lines = [
                 f"用时 {self.elapsed:.1f}s（目标 {self.level.target_time_s:.0f}s）",
                 f"合拍率 {st['perfect_rate'] * 100:.0f}% 完美 / {st['good_rate'] * 100:.0f}% 合拍 / {st['off_rate'] * 100:.0f}% 未合拍",
                 f"最高合拍连段 {st['best_streak']}   最高槌花 {self.combat.hit_count}   满堂彩 {self.finisher_count} 次",
                 "按 R 重开",
             ]
-            self.renderer.draw_help(s, lines)
+            self.renderer.draw_help(target, lines)
         elif self.paused:
-            self.renderer.draw_center_text(s, "暂停", "按 P 继续", GREY)
-
-        if self.message_t > 0:
-            msg = self.renderer.font_l.render(self.message, True, GOLD)
-            s.blit(msg, (SCREEN_W // 2 - msg.get_width() // 2, int(SCREEN_H * 0.28)))
+            self.renderer.draw_center_text(target, "暂停", "按 P 继续", GREY)
 
         if self.show_help:
-            self.renderer.draw_help(s, [
+            self.renderer.draw_help(target, [
                 "A/D 移动  空格 跳跃   J 攻击（合拍）   L 抢步   S+J 矮子步   F 满堂彩",
-                "合拍命中鼓点可获得伤害倍率；鼓劲攒满后按 F 释放「满堂彩」",
-                "F1 判定调试面板   F2 手感参数面板   F3 操作说明   P 暂停   R 重开",
+                "用耳朵听鼓声：大鼓重拍出槌即为合拍，画面不再提供任何节奏提示",
+                "F1 运行诊断面板   F2 手感参数面板   F3 操作说明   P 暂停   R 重开",
                 "1/2/3/4 强制板式：慢板 / 中板 / 快板 / 极板   Esc 返回主菜单",
             ])
 
         if self.show_feel:
             rows = [(p.label, p.value_str()) for p in self.feel_params]
-            self.renderer.draw_feel_panel(s, rows, self.feel_sel)
+            self.renderer.draw_feel_panel(target, rows, self.feel_sel)
 
         if self.show_debug:
-            self.renderer.draw_debug_panel(s, self._debug_lines(t))
+            self.renderer.draw_debug_panel(target, self._debug_lines(t))
+
+        if offset is not None:
+            s.fill((16, 14, 18))
+            s.blit(target, offset)
 
     def _render_char_menu(self, s) -> None:
         """渲染「选择角色」子界面：横向卡片式选角。"""
@@ -612,7 +793,7 @@ class Game:
         r = self.renderer
         title = r.font_l.render("操作说明", True, GOLD)
         s.blit(title, (cx - title.get_width() // 2, int(SCREEN_H * 0.05)))
-        slogan = r.font_s.render("鼓点就是节拍器：判定圈收缩到最小的一瞬攻击，即为「完美合拍」", True, GOLD)
+        slogan = r.font_s.render("鼓声就是唯一的节拍器：听大鼓重拍出槌，画面不再显示判定圈或拍点", True, GOLD)
         s.blit(slogan, (cx - slogan.get_width() // 2, int(SCREEN_H * 0.05) + 40))
 
         # 面板背景（半透明深色卡片）
@@ -647,7 +828,7 @@ class Game:
         y += 48
         key_line(["S", "+", "J"], "矮子步", col_l, y)
         y += 54
-        section("【战斗与节奏】", col_l, y)
+        section("【战斗与合拍】", col_l, y)
         y += 38
         key_line(["J"], "攻击（合拍）", col_l, y)
         y += 48
@@ -665,7 +846,7 @@ class Game:
         y += 54
         section("【调试】", col_r, y)
         y += 38
-        key_line(["F1"], "判定调试", col_r, y)
+        key_line(["F1"], "运行诊断", col_r, y)
         y += 48
         key_line(["F2"], "手感参数", col_r, y)
 
@@ -676,14 +857,11 @@ class Game:
     def _debug_lines(self, t: float) -> list[str]:
         st = self.judgement.stats()
         last = self.judgement.last
-        b = self.music.beat_pos
-        nxt, dt_next = self.music.judge_delta_ms(b)
         anchor = "按键帧" if DATA.judgement["anchor"] == "keydown" else "命中生效帧"
         lines = [
             f"音频时钟 {t:8.3f}s   设备输出延迟 {self.audio.output_latency * 1000:.0f}ms",
             f"FPS {self.fps:5.0f}   输入轮询 {self.poll_hz:5.0f}Hz   帧率无关判定: 是",
-            f"板式 {self.music.layer_name} {self.music.bpm:.0f}BPM   拍相位 {self.music.beat_in_bar(b):.2f}/4",
-            f"最近判定点 #{nxt}   Δt {dt_next:+.1f}ms",
+            f"判定样本 {st['total']}   实时拍点不在界面显示",
         ]
         if last is not None:
             lines.append(f"上次判定 {last.grade:7s} Δt {last.dt_ms:+7.1f}ms   连段 {st['streak']}")

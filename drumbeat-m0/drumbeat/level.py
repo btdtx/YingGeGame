@@ -4,21 +4,28 @@
 """
 from __future__ import annotations
 
+from .boss import Boss
 from .config import DATA, FRAME_MS
+from .fireball import Fireball
 from .motion import Rect
 
 
 class Enemy:
     """巡逻兵：直线巡逻 + 近战挥砍。攻击有明确前摇，支持对击弹反。"""
 
-    def __init__(self, spec: dict):
+    def __init__(self, spec: dict, level=None):
+        self.level = level              # 用于坑洞边缘检测；无 level 时退化为不检测
         self.x = float(spec["x"])
         self.y = 0.0
         self.w, self.h = 0.9, 1.8
         self.left = float(spec["patrol_left"])
         self.right = float(spec["patrol_right"])
         self.facing = -1
-        self.speed = 1.6
+        self.speed = float(DATA.enemy["chase_speed"])
+        self.sight = float(DATA.enemy["sight_units"])
+        self.sight_height = float(DATA.enemy["sight_height_units"])
+        self.attack_range = float(DATA.enemy["attack_range_units"])
+        self.aggro = False                 # 进入视野后锁定追击，不再回巡逻范围
         self.hp = 40.0
         self.max_hp = 40.0
         self.damage = 10.0
@@ -55,7 +62,7 @@ class Enemy:
     @property
     def startup_time(self) -> float:
         """进入 active 之前的前摇起始时刻（用于对击窗口与视觉提示）。"""
-        return self.t - self.startup_s if self.state != "patrol" else 0.0
+        return self.t - self.startup_s if self.state not in ("patrol", "chase") else 0.0
 
     # ------------------------------------------------------------------ 更新
     def update(self, dt: float, player, audio_time: float) -> dict:
@@ -73,15 +80,17 @@ class Enemy:
             self.state = "stun"
             return ev
 
-        if self.state == "patrol":
-            if self._cd <= 0.0 and self._in_range(player):
-                self.state = "startup"
-                self.t = 0.0
-                self.last_attack_time = audio_time
-                self.facing = 1 if player.x > self.x else -1
-                ev["attacked_at"] = audio_time
+        if self._in_sight(player):
+            self.aggro = True
+
+        if self.state in ("patrol", "chase"):
+            if self.aggro:
+                self.state = "chase"
+                self._chase(dt, player)
             else:
                 self._patrol(dt, player)
+            if self._cd <= 0.0 and self._in_range(player):
+                self._begin_attack(player, audio_time, ev)
         elif self.state == "startup":
             self.t += dt
             if self.t >= self.startup_s:
@@ -99,16 +108,66 @@ class Enemy:
         elif self.state == "recovery":
             self.t += dt
             if self.t >= self.recovery_s:
-                self.state = "patrol"
+                self.state = "chase" if self.aggro else "patrol"
                 self.t = 0.0
                 self._cd = self.attack_cooldown
         return ev
 
     def _in_range(self, player) -> bool:
-        return abs(player.x - self.x) < 1.9 and abs(player.y - self.y) < 1.4
+        return (abs(player.x - self.x) < self.attack_range
+                and abs(player.y - self.y) < 1.4)
+
+    def _in_sight(self, player) -> bool:
+        return (abs(player.x - self.x) <= self.sight
+                and abs(player.y - self.y) <= self.sight_height)
+
+    def _has_ground_at(self, x: float) -> bool:
+        """脚下是否有地面。坑洞上方无支撑，禁止主动踏入。"""
+        if self.level is None:
+            return True
+        probe = Rect(x - self.w / 2, -0.05, self.w, 0.10)
+        return any(probe.overlaps(g) for g in self.level.ground_rects)
+
+    def _can_step(self, nx: float) -> bool:
+        """目标位置必须有地面支撑；否则停在坑边，不主动坠坑。"""
+        return self._has_ground_at(nx)
+
+    def _chase(self, dt: float, player) -> None:
+        """追向玩家当前坐标，遇坑停在边缘，不主动坠坑。"""
+        gap = player.x - self.x
+        if abs(gap) <= 1e-6:
+            return
+        self.facing = 1 if gap > 0 else -1
+        if abs(gap) > self.attack_range * 0.85:
+            step = self.speed * dt
+            want = min(step, abs(gap) - self.attack_range * 0.85)
+            nx = self.x + self.facing * want
+            if self._can_step(nx):
+                self.x = nx
+            else:
+                # 逼近坑沿：二分找到最后一个有地面的位置，贴边停住
+                lo, hi = 0.0, want
+                for _ in range(12):
+                    mid = (lo + hi) / 2.0
+                    if self._can_step(self.x + self.facing * mid):
+                        lo = mid
+                    else:
+                        hi = mid
+                self.x += self.facing * lo
+
+    def _begin_attack(self, player, audio_time: float, ev: dict) -> None:
+        self.state = "startup"
+        self.t = 0.0
+        self.last_attack_time = audio_time
+        self.facing = 1 if player.x >= self.x else -1
+        ev["attacked_at"] = audio_time
 
     def _patrol(self, dt: float, player) -> None:
-        self.x += self.speed * self.facing * dt
+        nx = self.x + self.speed * self.facing * dt
+        if not self._can_step(nx):
+            self.facing *= -1               # 坑沿折返，不坠坑
+            nx = self.x
+        self.x = nx
         if self.x <= self.left:
             self.x = self.left
             self.facing = 1
@@ -118,7 +177,8 @@ class Enemy:
         if abs(player.x - self.x) < 6.0:
             self.facing = 1 if player.x > self.x else -1
 
-    def take_damage(self, amount: float) -> None:
+    def take_damage(self, amount: float, grade: str | None = None, source: str = "melee") -> None:
+        # grade/source 为 Boss 破灯结算保留；巡逻兵忽略，保持接口一致
         self.hp -= amount
         self.hit_flash_t = 0.15
         if self.hp <= 0.0:
@@ -152,10 +212,61 @@ class Level:
 
         self.enemy_specs = d["enemies"]
         self.enemies: list[Enemy] = []
+        self.boss: Boss | None = None
+        self.boss_trigger_x = float(DATA.boss["arena"]["trigger_x"])
+        self.boss_engaged = False
+        self.fireballs: list[Fireball] = []
         self.reset()
 
     def reset(self) -> None:
-        self.enemies = [Enemy(s) for s in self.enemy_specs]
+        self.enemies = [Enemy(s, self) for s in self.enemy_specs]
+        self.boss = None
+        self.boss_engaged = False
+        self.fireballs.clear()
+
+    def engage_boss(self) -> bool:
+        """玩家越过触发线时召唤 Boss；重复调用无副作用。返回是否首次触发。"""
+        if self.boss_engaged:
+            return False
+        self.boss_engaged = True
+        # 仇恨后全地图追击：以整张地图为活动范围（两端留少量余量）
+        left = min(self.start_x, 0.0) - 6.0
+        right = self.goal_x + 6.0
+        self.boss = Boss(world_left=left, world_right=right)
+        self.boss.ground_top_fn = self.ground_top_at
+        return True
+
+    def ground_top_at(self, x: float) -> float:
+        """返回 x 处最高的地面顶面；坑洞上方返回世界底部（Boss 坠入坑底定格，不消失）。"""
+        best = self.fall_death_y
+        for r in self.ground_rects:
+            if r.left <= x <= r.right:
+                best = max(best, r.top)
+        return best
+
+    def spawn_fireball(self, spec: dict) -> Fireball:
+        fb = Fireball(
+            x=float(spec["x"]), y=float(spec["y"]),
+            vx=float(spec["vx"]), vy=float(spec.get("vy", 0.0)),
+            damage=float(spec["damage"]), owner=spec.get("owner", "boss"), state="spawn",
+            guard=float(DATA.boss["fireball"]["spawn_guard_s"]),
+            size_override=int(spec.get("render_px", 0)),
+            radius_override=float(spec.get("radius_units", 0.0)),
+        )
+        self.fireballs.append(fb)
+        return fb
+
+    @property
+    def boss_down(self) -> bool:
+        return self.boss is None or self.boss.dead
+
+    @property
+    def hit_targets(self) -> list:
+        """玩家攻击可命中的全部目标：巡逻兵 + 已登场的 Boss。"""
+        targets = list(self.enemies)
+        if self.boss is not None and not self.boss.dead:
+            targets.append(self.boss)
+        return targets
 
     @property
     def total_enemies(self) -> int:

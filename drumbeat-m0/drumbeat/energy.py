@@ -48,6 +48,14 @@ class DrumEnergy:
         amount = float(DATA.combat["parry_energy_gain"]) * (2.0 if perfect else 1.0)
         return self._add(amount, mark_activity=True)
 
+    def add_graze(self) -> float:
+        """擦弹：无敌 / 抢步穿过敌方火球，每颗火球仅计一次。"""
+        return self._add(float(DATA.boss["energy"]["graze"]), mark_activity=True)
+
+    def add_hurt(self) -> float:
+        """受击补偿：仅在实际扣血时由 app 调用；无敌穿过不计。"""
+        return self._add(float(DATA.boss["energy"]["hurt"]), mark_activity=True)
+
     def _add(self, amount: float, mark_activity: bool = False) -> float:
         if mark_activity:
             self._idle_t = 0.0
