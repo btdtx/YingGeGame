@@ -47,7 +47,18 @@ class Data:
         self.beat = _load("beat_tables.json")
         self.frame = _load("frame_data.json")
         self.feel = _load("feel_params.json")
-        self.level = _load("level_segment.json")
+        # 关卡索引：levels.json 只登记 id / 名称 / 数据文件，新增关卡无需改代码。
+        self.level_index = _load("levels.json")
+        self.levels: list[dict] = []
+        for entry in self.level_index["levels"]:
+            spec = _load(entry["file"])
+            spec["id"] = entry["id"]
+            spec["name"] = entry.get("name", spec.get("name", entry["id"]))
+            spec["tempo_span"] = entry.get("tempo_span", spec.get("tempo_span", ""))
+            spec["unlocked"] = bool(entry.get("unlocked", True))
+            spec["data_file"] = entry["file"]
+            self.levels.append(spec)
+        self.level = self.levels[0] if self.levels else _load("level_segment.json")
         self.boss = _load("boss_lantern.json")
 
         self.layers = self.tempo["layers"]

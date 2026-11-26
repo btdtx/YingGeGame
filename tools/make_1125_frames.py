@@ -9,7 +9,9 @@ make_1125_frames.py — 处理 art-source/11.25 新增角色素材，输出游�
   crouch_atk_0..2.png                 蹲姿攻击 1/2/3
 
 统一规则：
-  - 品红底 (#F11B71) 抠透明，边缘做轻微羽化
+  - 逐图采样底色，只把「与画面边缘连通」的底色区域抠成透明；
+    角色内部与底色接近的脸色、粉色衣料不会被误删（修复脸部/衣服残缺）
+  - 仅对贴背景的 1px 轮廓轻微羽化，角色主体保持完全不透明
   - 按统一像素比例缩放（所有帧同一 scale），保证角色视觉尺寸一致
   - 脚底对齐画布底部，画布宽度留足攻击时的武器伸展
 """
@@ -27,7 +29,6 @@ SRC = os.path.join(ROOT, "art-source", "11.25")
 DST = os.path.join(ROOT, "drumbeat-m0", "assets", "characters", "player")
 MANIFEST = os.path.join(ROOT, "drumbeat-m0", "assets", "manifest.json")
 
-BG = np.array([241, 27, 113], dtype=np.int16)   # 品红底
 TARGET_HEIGHT = 149.0                            # 待机帧目标高度（与 run 帧一致）
 REFERENCE_SRC_H = 1534.0                         # 待机源 bbox 高度（定标基准）
 SCALE = TARGET_HEIGHT / REFERENCE_SRC_H
@@ -50,15 +51,61 @@ JOBS = [
 ]
 
 
+def _flood_background(seed: np.ndarray) -> np.ndarray:
+    """从四边出发沿 seed 泛洪，返回「与边缘连通的底色」掩码。
+
+    相比逐像素按色距抠图，这样不会把角色内部接近底色的脸谱、粉色衣物抠掉。
+    使用扫描线压栈，2.4MP 原图约需 1 秒。
+    """
+    h, w = seed.shape
+    seen = np.zeros_like(seed)
+    stack: list[tuple[int, int]] = []
+    for x in range(w):
+        if seed[0, x]: stack.append((0, x))
+        if seed[h - 1, x]: stack.append((h - 1, x))
+    for y in range(h):
+        if seed[y, 0]: stack.append((y, 0))
+        if seed[y, w - 1]: stack.append((y, w - 1))
+    while stack:
+        y, x = stack.pop()
+        if seen[y, x] or not seed[y, x]:
+            continue
+        x0 = x
+        while x0 > 0 and seed[y, x0 - 1] and not seen[y, x0 - 1]:
+            x0 -= 1
+        x1 = x
+        while x1 < w - 1 and seed[y, x1 + 1] and not seen[y, x1 + 1]:
+            x1 += 1
+        seen[y, x0:x1 + 1] = True
+        for xx in range(x0, x1 + 1):
+            if y > 0 and seed[y - 1, xx] and not seen[y - 1, xx]:
+                stack.append((y - 1, xx))
+            if y < h - 1 and seed[y + 1, xx] and not seen[y + 1, xx]:
+                stack.append((y + 1, xx))
+    return seen
+
+
 def cutout(img: Image.Image) -> Image.Image:
-    """品红底抠透明，返回裁到角色 bbox 的 RGBA。"""
+    """自适应底色 + 连通区域抠图，返回裁到角色 bbox 的 RGBA。"""
     a = np.asarray(img.convert("RGB"), dtype=np.int16)
-    d = np.abs(a - BG).max(axis=2)
-    # 纯底色 -> 0；过渡区线性；角色本体 -> 255
-    alpha = np.clip((d - 24) * 255 // 48, 0, 255).astype(np.uint8)
+    h, w = a.shape[:2]
+    border = np.concatenate([a[:10].reshape(-1, 3), a[-10:].reshape(-1, 3),
+                             a[:, :10].reshape(-1, 3), a[:, -10:].reshape(-1, 3)])
+    bg = np.median(border, axis=0)
+    d = np.max(np.abs(a - bg), axis=2)
+    bg_mask = _flood_background(d < 30)
+
+    # 与背景相邻的 1px 边缘轻微羽化；角色主体（脸、衣服）完全不透明
+    edge = np.zeros_like(bg_mask)
+    edge[1:, :] |= bg_mask[:-1, :]
+    edge[:-1, :] |= bg_mask[1:, :]
+    edge[:, 1:] |= bg_mask[:, :-1]
+    edge[:, :-1] |= bg_mask[:, 1:]
+    alpha = np.where(~bg_mask, np.where(edge & (d < 90), 170, 255), 0).astype(np.uint8)
+
     rgba = img.convert("RGBA")
     rgba.putalpha(Image.fromarray(alpha))
-    ys, xs = np.nonzero(alpha > 24)
+    ys, xs = np.nonzero(alpha > 64)
     if ys.size == 0:
         raise RuntimeError("empty cutout")
     return rgba.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))

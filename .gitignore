@@ -10,6 +10,8 @@ crash.log
 # ---------- 试玩数据 ----------
 **/playtest_log.csv
 **/playtest_summary.csv
+**/play_records.json
+**/play_records.json.tmp
 
 # ---------- 依赖 ----------
 tools/node_modules/

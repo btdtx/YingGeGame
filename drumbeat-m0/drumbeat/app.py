@@ -6,6 +6,7 @@ import ctypes
 import os
 import sys
 import time
+from datetime import datetime
 
 import pygame
 
@@ -18,11 +19,13 @@ from .inputs import InputManager
 from .judgement import Judgement
 from .level import Level
 from .motion import PlayerBody, Rect
+from . import records as run_records
 from .synth import Bank
 from .tempo import MusicDirector
 
 
-MENU_ITEMS = ("开始游戏", "选择角色", "操作说明", "退出游戏")
+# 只有关闭窗口才退出进程，因此菜单不再提供「退出游戏」项；Esc 统一只做返回。
+MENU_ITEMS = ("开始游戏", "选择关卡", "选择角色", "记录榜", "操作说明")
 
 # 角色列表：后续新增角色只需在此追加一项。
 # 字段：id(唯一) / name(名称) / title(称号) / portrait(立绘素材键，取 characters/player 下某帧)
@@ -32,7 +35,7 @@ CHARACTERS = [
         "id": "yingge_shaonian",
         "name": "英歌少年",
         "title": "踏鼓 · 初阵",
-        "portrait": "run",         # 立绘：取该状态素材第 0 帧（跑动首帧站立姿）
+        "portrait": "idle",        # 立绘：用完整待机帧（新抠图，脸部与衣服不残缺）
         "desc": "潮汕英歌舞的年轻鼓手，以鼓为节、以槌为刃。",
         "passive": {"id": "buzhi_zhi_zhi", "name": "不灭之志",
                     "regen_pct_per_s": float(DATA.combat["passive_regen_pct_per_s"])},
@@ -74,7 +77,10 @@ class Game:
 
         self.renderer = Renderer()
         self.inputs = InputManager()
-        self.level = Level()
+        # 关卡索引驱动：DATA.levels[0] 为默认关卡，切换关卡时整体替换 Level 实例。
+        self.level_index = 0
+        self.level_spec = DATA.levels[0] if DATA.levels else DATA.level
+        self.level = Level(self.level_spec)
         self.music = MusicDirector(self.audio, self.bank)
         self.judgement = Judgement(self.music)
         self.energy = DrumEnergy()
@@ -95,8 +101,18 @@ class Game:
         self.show_help = False
         self.show_help_menu = False
         self.show_char_menu = False
+        self.show_level_menu = False
+        self.show_records_menu = False
+        self.level_menu_index = 0
+        self.records_scroll = 0
         self.char_index = 0
         self.selected_char_id = CHARACTERS[0]["id"]
+        # 记录榜：每局开始打时间戳，结束（通关/阵亡/返回菜单/关窗）时自动落盘。
+        self.record_rows = run_records.load()
+        self._run_start: datetime | None = None
+        self._run_recorded = True
+        self._last_record: dict | None = None
+        self._last_rank: int | None = None
         self.fps = 0.0
         self.poll_hz = 0.0
         self._poll_count = 0
@@ -199,8 +215,43 @@ class Game:
         self.judgement.anchor = DATA.judgement["anchor"]
         self.player.gravity, self.player.jump_v = DATA.jump_physics()
 
+    # ------------------------------------------------------------------ 关卡 / 记录
+    def _apply_level(self, index: int) -> None:
+        """切换到索引指定的关卡（新增关卡只需改 levels.json）。"""
+        if not DATA.levels:
+            return
+        self.level_index = index % len(DATA.levels)
+        self.level_spec = DATA.levels[self.level_index]
+        self.level = Level(self.level_spec)
+        self.player.level = self.level
+        self.renderer.cam.script_x = None
+        self.renderer.cam.clear_shake()
+
+    def _finish_run(self, cleared: bool) -> None:
+        """结束当前一局并写入本地记录；重复调用只会落盘一次。"""
+        if self._run_recorded or self._run_start is None:
+            return
+        end = datetime.now()
+        # 与结算画面显示的计时保持一致（固定步长累计，hitstop 不计时）；
+        # 无有效游戏计时时（如刚开局就返回）退回墙钟差。
+        duration = float(self.elapsed) if self.elapsed > 0.0 else max(
+            0.0, (end - self._run_start).total_seconds())
+        st = self.judgement.stats()
+        row = run_records.append(
+            str(self.level_spec.get("id", "M0-1")),
+            str(self.level_spec.get("name", "")),
+            self._run_start, end, duration, cleared,
+            perfect_rate=float(st.get("perfect_rate", 0.0)),
+        )
+        self._run_recorded = True
+        self.record_rows = run_records.load()
+        self._last_record = row
+        self._last_rank = run_records.rank_of(self.record_rows, row)
+
     # ------------------------------------------------------------------ 重置
     def restart(self, full: bool = False) -> None:
+        if not self._run_recorded:
+            self._finish_run(cleared=(self.state == "cleared"))
         if full:
             self.level.reset()
             self.music.reset()
@@ -212,6 +263,10 @@ class Game:
             self._cinematic_lock = 0.0
             self.renderer.cam.script_x = None
             self.runs += 1
+            self._run_start = datetime.now()
+            self._run_recorded = False
+            self._last_record = None
+            self._last_rank = None
         self.player.respawn(self.level.checkpoint_x if full is False else self.level.start_x)
         self.combat.attack_id = None
         self.elapsed = 0.0
@@ -224,7 +279,7 @@ class Game:
 
     # ------------------------------------------------------------------ 菜单
     def _handle_menu(self) -> None:
-        """菜单态的输入处理：上下移动选择、回车确认、Esc 退出。"""
+        """菜单态的输入处理：上下移动选择、回车确认（Esc 由全局处理，只返回不退出）。"""
         n = len(MENU_ITEMS)
         if self._key_edge(pygame.K_UP) or self._key_edge(pygame.K_w):
             self.menu_index = (self.menu_index - 1) % n
@@ -237,16 +292,52 @@ class Game:
         """确认菜单选择。"""
         item = MENU_ITEMS[self.menu_index]
         if item == "开始游戏":
-            self.show_help = False
-            self.show_help_menu = False
-            self.show_char_menu = False
+            self._close_submenus()
             self.restart(full=True)
+        elif item == "选择关卡":
+            self.level_menu_index = self.level_index
+            self.show_level_menu = True
         elif item == "选择角色":
+            self.char_index = max(0, next((i for i, c in enumerate(CHARACTERS)
+                                            if c["id"] == self.selected_char_id), 0))
             self.show_char_menu = True
+        elif item == "记录榜":
+            self.record_rows = run_records.load()
+            self.records_scroll = 0
+            self.show_records_menu = True
         elif item == "操作说明":
             self.show_help_menu = True
-        elif item == "退出游戏":
-            self._quit_requested = True
+
+    def _close_submenus(self) -> None:
+        self.show_char_menu = False
+        self.show_help_menu = False
+        self.show_level_menu = False
+        self.show_records_menu = False
+
+    def _handle_level_menu(self) -> None:
+        """关卡选择：上下选关、回车直接开局、Esc 返回。"""
+        n = len(DATA.levels)
+        if n <= 0:
+            self.show_level_menu = False
+            return
+        if self._key_edge(pygame.K_UP) or self._key_edge(pygame.K_w):
+            self.level_menu_index = (self.level_menu_index - 1) % n
+        if self._key_edge(pygame.K_DOWN) or self._key_edge(pygame.K_s):
+            self.level_menu_index = (self.level_menu_index + 1) % n
+        if self._key_edge(pygame.K_RETURN) or self._key_edge(pygame.K_SPACE):
+            if DATA.levels[self.level_menu_index].get("unlocked", True):
+                self._apply_level(self.level_menu_index)
+                self._close_submenus()
+                self.restart(full=True)
+
+    def _handle_records_menu(self) -> None:
+        """记录榜：上下滚动历史记录，Esc 或回车返回。"""
+        if self._key_edge(pygame.K_UP) or self._key_edge(pygame.K_w):
+            self.records_scroll = max(0, self.records_scroll - 1)
+        if self._key_edge(pygame.K_DOWN) or self._key_edge(pygame.K_s):
+            self.records_scroll = min(max(0, len(self.record_rows) - 9), self.records_scroll + 1)
+        if self._key_edge(pygame.K_RETURN):
+            self.show_records_menu = False
 
     def _handle_help_menu(self) -> None:
         """操作说明子界面的输入：Esc 或 回车 返回主菜单。"""
@@ -295,15 +386,16 @@ class Game:
 
             if self.state == "menu":
                 self.menu_t += real_dt
-                if self.show_char_menu:
+                if self.show_level_menu:
+                    self._handle_level_menu()
+                elif self.show_records_menu:
+                    self._handle_records_menu()
+                elif self.show_char_menu:
                     self._handle_char_menu()
                 elif self.show_help_menu:
                     self._handle_help_menu()
                 else:
                     self._handle_menu()
-                if self._quit_requested:
-                    running = False
-                    break
             elif not self.paused:
                 self._handle_input(frame, t)
                 if self.state == "playing":
@@ -335,19 +427,21 @@ class Game:
     # ------------------------------------------------------------------ 输入
     def _global_keys(self, frame) -> bool:
         keys = pygame.key.get_pressed()
-        if keys[pygame.K_ESCAPE]:
-            # 菜单态 Esc 直接退出；游戏中 Esc 返回主菜单
-            if self.state == "menu":
-                return True
-            if self._key_edge(pygame.K_ESCAPE):
+        # 关窗（QUIT 事件已在 InputManager 中捕获）是唯一的退出方式。
+        if self.inputs.quit_requested:
+            self._finish_run(cleared=(self.state == "cleared"))
+            return True
+        # Esc 每帧都采样边沿：子界面先关闭；游戏中只返回菜单；菜单中不做任何事。
+        if self._key_edge(pygame.K_ESCAPE):
+            if self.show_level_menu or self.show_records_menu or self.show_char_menu or self.show_help_menu:
+                self._close_submenus()
+            elif self.state != "menu":
+                self._finish_run(cleared=(self.state == "cleared"))
                 self.state = "menu"
                 self.menu_t = 0.0
                 self.paused = False
-            return False
-        for e in pygame.event.get(pygame.KEYDOWN):
-            pass
-        if frame.just_pressed("finisher") and keys[pygame.K_f]:
-            pass
+                self.acc = 0.0
+                self.show_help = False
         # 面板与调试按键走轮询，避免事件队列被消费两次
         if self._key_edge(pygame.K_F1):
             self.show_debug = not self.show_debug
@@ -357,7 +451,8 @@ class Game:
             self.show_help = not self.show_help
         if self._key_edge(pygame.K_p):
             self.paused = not self.paused
-        if self._key_edge(pygame.K_r):
+        if self._key_edge(pygame.K_r) and self.state != "menu" and not any(
+                (self.show_level_menu, self.show_records_menu, self.show_char_menu, self.show_help_menu)):
             self.restart(full=True)
         if self._key_edge(pygame.K_1):
             self.music.force_layer("slow")
@@ -550,12 +645,14 @@ class Game:
             self._pending_boss_layer = None
 
         if p.dead:
+            self._finish_run(cleared=False)
             self.state = "dead"
             self.death_t = 0.0
         elif (self.level.boss_engaged and boss is not None and boss.landed
               and p.x >= self.level.goal_x):
             # 两段式通关：Boss 已坠地熄灭，且玩家走到旗杆位置才胜利；
             # Boss 未击败时到达旗杆无任何效果
+            self._finish_run(cleared=True)
             self.state = "cleared"
 
     # ------------------------------------------------------------------ 受击 / Boss 反馈
@@ -662,7 +759,11 @@ class Game:
     def _render(self, t: float, dt: float = 0.0) -> None:
         s = self.screen
         if self.state == "menu":
-            if self.show_char_menu:
+            if self.show_level_menu:
+                self._render_level_menu(s)
+            elif self.show_records_menu:
+                self._render_records_menu(s)
+            elif self.show_char_menu:
                 self._render_char_menu(s)
             elif self.show_help_menu:
                 self._render_help_menu(s)
@@ -688,15 +789,31 @@ class Game:
                                dt=dt)
 
         if self.state == "dead":
-            self.renderer.draw_center_text(target, "落阵", "1.5 秒后自动重开（按 R 立即重开）", RED)
+            extra = "本局已记入未通关记录" if self._last_record else ""
+            self.renderer.draw_center_text(
+                target, "落阵",
+                "1.5 秒后自动重开（按 R 立即重开；Esc 返回菜单）" + (" · " + extra if extra else ""),
+                RED)
         elif self.state == "cleared":
             st = self.judgement.stats()
             self.renderer.draw_center_text(target, "收阵", "", GOLD)
+            rank_txt = ""
+            if self._last_record is not None:
+                md = run_records.medal(self._last_rank)
+                rank_txt = (f"本局 {md}牌第 {self._last_rank} 名" if md
+                            else "本局已记入通关记录")
+            best = run_records.personal_best(self.record_rows, self._last_record.get("level_id")
+                                             if self._last_record else None)
+            best_txt = "个人前三快：" + ("  /  ".join(
+                f"{run_records.medal(i)} {r['duration_s']:.2f}s" for i, r in enumerate(best, 1))
+                if best else "暂无")
             lines = [
-                f"用时 {self.elapsed:.1f}s（目标 {self.level.target_time_s:.0f}s）",
+                f"用时 {self.elapsed:.1f}s（目标 {self.level.target_time_s:.0f}s）" +
+                ("    " + rank_txt if rank_txt else ""),
+                best_txt,
                 f"合拍率 {st['perfect_rate'] * 100:.0f}% 完美 / {st['good_rate'] * 100:.0f}% 合拍 / {st['off_rate'] * 100:.0f}% 未合拍",
                 f"最高合拍连段 {st['best_streak']}   最高槌花 {self.combat.hit_count}   满堂彩 {self.finisher_count} 次",
-                "按 R 重开",
+                "按 R 重开   Esc 返回菜单",
             ]
             self.renderer.draw_help(target, lines)
         elif self.paused:
@@ -704,7 +821,7 @@ class Game:
 
         if self.show_help:
             self.renderer.draw_help(target, [
-                "A/D 移动  空格 跳跃   J 攻击（合拍）   L 抢步   S+J 矮子步   F 满堂彩",
+                "A/D 移动  空格 跳跃   J 攻击（合拍）   L 抢步   S+J 蹲姿挥槌   F 满堂彩",
                 "用耳朵听鼓声：大鼓重拍出槌即为合拍，画面不再提供任何节奏提示",
                 "F1 运行诊断面板   F2 手感参数面板   F3 操作说明   P 暂停   R 重开",
                 "1/2/3/4 强制板式：慢板 / 中板 / 快板 / 极板   Esc 返回主菜单",
@@ -720,6 +837,136 @@ class Game:
         if offset is not None:
             s.fill((16, 14, 18))
             s.blit(target, offset)
+
+    def _render_level_menu(self, s) -> None:
+        """关卡选择：数据来自 levels.json，新增关卡自动出现在此列表。"""
+        from .hud import DIM
+        s.fill((8, 8, 10))
+        mask = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        mask.fill((0, 0, 0, 215))
+        s.blit(mask, (0, 0))
+        cx = SCREEN_W // 2
+        r = self.renderer
+        title = r.font_l.render("选择关卡", True, GOLD)
+        s.blit(title, (cx - title.get_width() // 2, int(SCREEN_H * 0.05)))
+
+        px, py, pw, ph = 190, 110, 900, 480
+        pygame.draw.rect(s, (12, 11, 15), pygame.Rect(px, py, pw, ph))
+        pygame.draw.rect(s, GOLD, pygame.Rect(px, py, pw, ph), 2)
+        levels = DATA.levels
+        if not levels:
+            msg = r.font_m.render("暂无关卡数据", True, GREY)
+            s.blit(msg, (cx - msg.get_width() // 2, py + 180))
+        for i, spec in enumerate(levels):
+            y = py + 50 + i * 88
+            sel = i == self.level_menu_index
+            box = pygame.Rect(px + 30, y, pw - 60, 74)
+            pygame.draw.rect(s, (22, 18, 26), box)
+            pygame.draw.rect(s, GOLD if sel else DIM, box, 3 if sel else 1)
+            idt = r.font_s.render(spec.get("id", ""), True, GOLD if sel else GREY)
+            s.blit(idt, (box.x + 18, box.y + 8))
+            nm = r.font_l.render(spec.get("name", ""), True, WHITE if sel else GREY)
+            s.blit(nm, (box.x + 18, box.y + 30))
+            best = run_records.best_for_level(self.record_rows, str(spec.get("id", "")))
+            if best:
+                bt = r.font_s.render("最佳 " + run_records.fmt_duration(best["duration_s"]),
+                                     True, run_records.BLUE)
+            else:
+                bt = r.font_s.render("暂无通关记录", True, RED)
+            s.blit(bt, (box.right - bt.get_width() - 20, box.y + 26))
+            if not spec.get("unlocked", True):
+                lk = r.font_s.render("未解锁", True, RED)
+                s.blit(lk, (box.right - lk.get_width() - 20, box.y + 8))
+
+        hint = r.font_s.render("↑↓ 选择     回车 开始该关     Esc 返回主菜单", True, GREY)
+        s.blit(hint, (cx - hint.get_width() // 2, SCREEN_H - 48))
+
+    def _render_records_menu(self, s) -> None:
+        """记录榜：左侧历史记录（通关蓝/未通关红），右侧金银铜排行榜与个人前三。"""
+        s.fill((8, 8, 10))
+        mask = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        mask.fill((0, 0, 0, 215))
+        s.blit(mask, (0, 0))
+        cx = SCREEN_W // 2
+        r = self.renderer
+        title = r.font_l.render("记录榜 · 排行榜", True, GOLD)
+        s.blit(title, (cx - title.get_width() // 2, int(SCREEN_H * 0.035)))
+
+        # 左：历史游玩记录
+        lx, ly, lw, lh = 60, 90, 760, 560
+        pygame.draw.rect(s, (12, 11, 15), pygame.Rect(lx, ly, lw, lh))
+        pygame.draw.rect(s, GOLD, pygame.Rect(lx, ly, lw, lh), 2)
+        cap = r.font_m.render("游玩记录（通关蓝色 / 未通关红色）", True, GOLD)
+        s.blit(cap, (lx + 20, ly + 14))
+        head = r.font_s.render("日期        开局      结束      耗时      结果", True, GREY)
+        s.blit(head, (lx + 20, ly + 48))
+        rows = self.record_rows
+        visible = 9
+        self.records_scroll = min(max(0, len(rows) - visible), self.records_scroll)
+        for i, row in enumerate(rows[self.records_scroll:self.records_scroll + visible]):
+            y = ly + 78 + i * 48
+            color = run_records.BLUE if row.get("cleared") else run_records.RED
+            level = str(row.get("level_id", ""))
+            rank = None
+            cleared_rows = run_records.completed(rows, level)
+            for j, c in enumerate(cleared_rows, 1):
+                if c.get("start_iso") == row.get("start_iso") and c.get("end_iso") == row.get("end_iso"):
+                    rank = j
+                    break
+            md = run_records.medal(rank)
+            txt = (f"{row.get('date', ''):<11} {row.get('start_time', ''):<8} "
+                   f"{row.get('end_time', ''):<8} {float(row.get('duration_s', 0)):>6.2f}s  "
+                   f"{md + '牌 ' if md else ''}{'通关' if row.get('cleared') else '未通关'}")
+            lab = r.font_s.render(txt, True, color)
+            s.blit(lab, (lx + 20, y))
+            if md:
+                tag = r.font_s.render(md, True, run_records.medal_color(rank))
+                s.blit(tag, (lx + lw - 36, y))
+        if not rows:
+            empty = r.font_m.render("暂无记录，完成一局后自动写入", True, GREY)
+            s.blit(empty, (lx + 180, ly + 220))
+        if len(rows) > visible:
+            pg = r.font_s.render(f"↑↓ 滚动  {self.records_scroll + 1}-{min(len(rows), self.records_scroll + visible)} / {len(rows)}",
+                                 True, GREY)
+            s.blit(pg, (lx + 20, ly + lh - 34))
+
+        # 右：本关排行榜 + 个人前三快
+        rx, ry, rw, rh = 845, 90, 375, 560
+        pygame.draw.rect(s, (12, 11, 15), pygame.Rect(rx, ry, rw, rh))
+        pygame.draw.rect(s, GOLD, pygame.Rect(rx, ry, rw, rh), 2)
+        level_id = str(self.level_spec.get("id", "M0-1"))
+        cap2 = r.font_m.render(f"排行榜 · {level_id}", True, GOLD)
+        s.blit(cap2, (rx + 18, ry + 14))
+        top = run_records.completed(rows, level_id)[:3]
+        if top:
+            for i, row in enumerate(top):
+                y = ry + 58 + i * 46
+                md = run_records.medal(i + 1)
+                lab = r.font_m.render(f"{md}牌  {float(row['duration_s']):.2f}s", True,
+                                      run_records.medal_color(i + 1))
+                s.blit(lab, (rx + 30, y))
+                sub = r.font_s.render(f"{row.get('date', '')} {row.get('start_time', '')}", True, GREY)
+                s.blit(sub, (rx + 190, y + 6))
+        else:
+            none = r.font_s.render("暂无通关成绩", True, GREY)
+            s.blit(none, (rx + 30, ry + 70))
+        sep_y = ry + 238
+        pygame.draw.line(s, (70, 60, 46), (rx + 18, sep_y), (rx + rw - 18, sep_y), 2)
+        cap3 = r.font_m.render("个人最快 / 第二 / 第三", True, GOLD)
+        s.blit(cap3, (rx + 18, sep_y + 14))
+        best = run_records.personal_best(rows, level_id)
+        if best:
+            for i, row in enumerate(best):
+                y = sep_y + 56 + i * 46
+                lab = r.font_m.render(f"{run_records.medal(i + 1)}牌  {float(row['duration_s']):.2f}s",
+                                      True, run_records.medal_color(i + 1))
+                s.blit(lab, (rx + 30, y))
+        else:
+            none = r.font_s.render("暂无个人通关记录", True, GREY)
+            s.blit(none, (rx + 30, sep_y + 60))
+
+        hint = r.font_s.render("↑↓ 滚动记录     回车 / Esc 返回主菜单     关闭窗口才退出游戏", True, GREY)
+        s.blit(hint, (cx - hint.get_width() // 2, SCREEN_H - 26))
 
     def _render_char_menu(self, s) -> None:
         """渲染「选择角色」子界面：横向卡片式选角。"""
@@ -833,7 +1080,7 @@ class Game:
         y += 48
         key_line(["L"], "抢步（冲刺）", col_l, y)
         y += 48
-        key_line(["S", "+", "J"], "矮子步", col_l, y)
+        key_line(["S", "+", "J"], "蹲姿挥槌（击飞小怪）", col_l, y)
         y += 54
         section("【战斗与合拍】", col_l, y)
         y += 38

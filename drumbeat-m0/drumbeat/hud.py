@@ -1209,7 +1209,7 @@ class Renderer:
                 pygame.draw.circle(surf, RED, (cx - lab.get_width() // 2 - 26, y), int(r), 2)
 
         # 底部操作提示
-        hint = self.font_s.render("↑↓ 选择     回车 确认     Esc 退出", True, GREY)
+        hint = self.font_s.render("↑↓ 选择     回车 确认     Esc 返回     关闭窗口退出游戏", True, GREY)
         surf.blit(hint, (cx - hint.get_width() // 2, SCREEN_H - 44))
 
     # ------------------------------------------------------------------ 按键示意图

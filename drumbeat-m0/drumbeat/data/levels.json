@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "default_level_id": "M0-1",
+  "note": "关卡索引：新增关卡只需在 levels 追加一项，并把关卡数据放到 file 指向的 JSON。每份关卡数据字段与 level_segment.json 一致。",
+  "levels": [
+    {
+      "id": "M0-1",
+      "name": "祠堂廊柱（原型赛段）",
+      "tempo_span": "慢板",
+      "file": "level_segment.json",
+      "unlocked": true
+    }
+  ]
+}

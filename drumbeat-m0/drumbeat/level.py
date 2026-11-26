@@ -251,8 +251,9 @@ class Enemy:
 
 
 class Level:
-    def __init__(self) -> None:
-        d = DATA.level
+    def __init__(self, spec: dict | None = None) -> None:
+        """spec 为关卡索引中的一份关卡数据；不传时用默认关卡（兼容旧调用）。"""
+        d = spec if spec is not None else DATA.level
         self.raw = d
         self.world = d["world"]
         self.start_x = float(self.world["start_x"])
@@ -270,7 +271,7 @@ class Level:
         self.enemy_specs = d["enemies"]
         self.enemies: list[Enemy] = []
         self.boss: Boss | None = None
-        self.boss_trigger_x = float(DATA.boss["arena"]["trigger_x"])
+        self.boss_trigger_x = float(d.get("boss_trigger_x", DATA.boss["arena"]["trigger_x"]))
         self.boss_engaged = False
         self.fireballs: list[Fireball] = []
         self.reset()

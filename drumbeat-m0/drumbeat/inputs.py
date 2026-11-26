@@ -56,6 +56,8 @@ _PAD_BUTTONS = {0: "jump", 1: "dash", 2: "attack", 3: "finisher"}
 class InputManager:
     def __init__(self) -> None:
         self.frame = InputFrame()
+        # 只有窗口关闭事件会置位；Esc 只负责状态切换，不退出进程。
+        self.quit_requested = False
         self.joysticks: list[pygame.joystick.Joystick] = []
         self.last_device = "keyboard"
         self._init_joysticks()
@@ -84,6 +86,9 @@ class InputManager:
         return f
 
     def _handle(self, event: pygame.event.Event, f: InputFrame, t: float) -> None:
+        if event.type == pygame.QUIT:
+            self.quit_requested = True
+            return
         if event.type == pygame.KEYDOWN:
             action = _KEYMAP.get(event.key)
             if action:
