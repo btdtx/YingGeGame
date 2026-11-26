@@ -64,6 +64,7 @@ class PlayerBody:
         self.jumps_used = 0
         self.sliding = False
         self.slide_t = 0.0
+        self.crouching = False         # S 键按住的蹲姿（仅表现，不改碰撞高度）
         self.speed_boost_t = 0.0
         self.speed_boost = 1.0
         self.dead = False
@@ -78,7 +79,8 @@ class PlayerBody:
     # ------------------------------------------------------------------ 查询
     @property
     def height(self) -> float:
-        return self.SLIDE_H if self.sliding else self.STAND_H
+        # 下蹲（S 按住）与矮子步同样压低身形，可从悬空横梁下方通过
+        return self.SLIDE_H if (self.sliding or self.crouching) else self.STAND_H
 
     def aabb(self) -> Rect:
         return Rect(self.x - self.WIDTH / 2, self.y, self.WIDTH, self.height)
@@ -164,6 +166,11 @@ class PlayerBody:
             self.facing = 1
         elif dir_x < -0.05:
             self.facing = -1
+        # 站在矮墙下方时保持蹲姿，避免「起身瞬间顶到横梁」被推回去
+        want_crouch = bool(down_held and self.on_ground and not self.sliding)
+        if self.crouching and not want_crouch and self.on_ground and self._blocked_when_standing():
+            want_crouch = True
+        self.crouching = want_crouch
 
         # 抢步
         if self.dash_t > 0.0:
@@ -180,10 +187,8 @@ class PlayerBody:
                 else:
                     self.vx -= fr * (1 if self.vx > 0 else -1)
 
-        # 矮子步
-        if down_held and self.on_ground and not self.sliding:
-            self.sliding = True
-            self.slide_t = float(m["slide_duration_ms"]) / 1000.0
+        # 矮子步：S 键已改为蹲姿攻击起手，不再由 down 直接触发滑行。
+        # 保留 sliding 状态机供其他系统（如续作）显式置位，本关不再自动进入。
         if self.sliding:
             self.slide_t -= dt
             if self.slide_t <= 0.0 or not self.on_ground:

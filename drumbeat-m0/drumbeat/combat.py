@@ -210,7 +210,10 @@ class PlayerCombat:
                     ev["chain"] = nxt
             return ev
 
-        if down_held and not player.on_ground:
+        if down_held and player.on_ground:
+            # S 按住 + J：蹲姿挥槌（替代原矮子步），命中仅击飞小怪
+            self._start("crouch_atk", t_audio, player)
+        elif down_held and not player.on_ground:
             self._start("dive", t_audio, player)
         elif player.on_ground:
             self._start("atk_g1", t_audio, player)
@@ -272,6 +275,10 @@ class PlayerCombat:
                 continue
             if box.overlaps(e.aabb()):
                 e.take_damage(float(a["damage"]) * mult, grade=self.grade, source="melee")
+                # 蹲姿挥槌：仅可击飞的小怪被抛出（Boss / 精英怪无 launch 能力）
+                if self.attack_id == "crouch_atk" and not e.dead and getattr(e, "knockbackable", False):
+                    e.launch(player.facing)
+                    ev.setdefault("launched", []).append(e)
                 self.hit_set.add(id(e))
                 self.hit_count += 1
                 self.hit_count_t = 0.0

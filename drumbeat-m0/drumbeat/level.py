@@ -44,6 +44,12 @@ class Enemy:
         self.attack_cooldown = 0.6
         self._cd = 0.6
         self.last_attack_time = -99.0
+        # 击飞态（仅普通小怪可被击飞；精英怪/Boss 不置位）
+        self.knockbackable = str(spec.get("type", "patrol")) != "elite"
+        self.launched = False
+        self.launch_vx = 0.0
+        self.launch_vy = 0.0
+        self.launch_floor = 0.0
 
     # ------------------------------------------------------------------ 查询
     def aabb(self) -> Rect:
@@ -71,6 +77,9 @@ class Enemy:
         if self.dead:
             self.death_t += dt
             return ev
+
+        if self.launched:
+            return self._step_launch(dt, ev)
 
         self.hit_flash_t = max(0.0, self.hit_flash_t - dt)
         self._cd = max(0.0, self._cd - dt)
@@ -176,6 +185,54 @@ class Enemy:
             self.facing = -1
         if abs(player.x - self.x) < 6.0:
             self.facing = 1 if player.x > self.x else -1
+
+    # ------------------------------------------------------------------ 击飞
+    def launch(self, direction: int) -> bool:
+        """蹲姿挥槌命中：按玩家面朝方向水平抛出，进入抛物线飞行。
+
+        返回是否成功进入击飞态。Boss / 精英怪不置位，天然免疫。
+        """
+        if self.dead or not self.knockbackable or self.launched:
+            return False
+        cfg = DATA.enemy
+        self.launched = True
+        self.state = "launched"
+        self.t = 0.0
+        self.stun_t = 0.0
+        self.aggro = False
+        d = 1 if direction >= 0 else -1
+        self.launch_vx = float(cfg["launch_h_units"]) * d
+        self.launch_vy = float(cfg["launch_v_units"])
+        # 落点地面：优先查询 Level 提供的地面顶面，退化时回落到当前 y
+        floor = None
+        if self.level is not None and hasattr(self.level, "ground_top_at"):
+            floor = float(self.level.ground_top_at(self.x))
+        self.launch_floor = floor if floor is not None else float(self.y)
+        return True
+
+    def _step_launch(self, dt: float, ev: dict) -> dict:
+        """抛物线飞行；落地触发震动事件 + 最大生命 2% 的伤害。"""
+        cfg = DATA.enemy
+        g = float(cfg["launch_gravity"])
+        self.launch_vy -= g * dt
+        self.x += self.launch_vx * dt
+        self.y += self.launch_vy * dt
+        self.hit_flash_t = max(0.0, self.hit_flash_t - dt)
+
+        floor = self.launch_floor
+        if self.y <= floor:
+            self.y = floor
+            self.launched = False
+            self.launch_vx = 0.0
+            self.launch_vy = 0.0
+            self.state = "stun"
+            self.stun_t = 0.25
+            self.t = 0.0
+            ev["enemy_landed"] = {"x": self.x, "y": self.y}
+            # 落地伤害：该小怪最大生命值的 2%
+            self.take_damage(self.max_hp * float(cfg["land_damage_ratio"]),
+                             grade=None, source="launch_landing")
+        return ev
 
     def take_damage(self, amount: float, grade: str | None = None, source: str = "melee") -> None:
         # grade/source 为 Boss 破灯结算保留；巡逻兵忽略，保持接口一致

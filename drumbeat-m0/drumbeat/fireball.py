@@ -10,6 +10,7 @@ consumed_by_ground / offscreen，终态从活动列表移除。
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 
 from .config import DATA
@@ -53,6 +54,16 @@ class Fireball:
         if self.size_override > 0:
             return int(self.size_override)
         return int(self.cfg.get("render_px", 56))
+
+    @property
+    def angle_deg(self) -> float:
+        """发射/反弹瞬间的素材旋转角（pygame 正角为屏幕逆时针）。
+
+        紧凑火球素材的亮头（顶部）朝 +x。弹道 vy 为世界坐标（y 向上），
+        屏幕 y 向下；要让「素材中心→亮头」连线指向屏幕上的飞行方向，
+        需按 +atan2(vy, vx) 逆时针旋转：vy>0（世界上飞）→ 屏幕向上 → 逆时针正角。
+        """
+        return math.degrees(math.atan2(self.vy, self.vx))
 
     @property
     def parryable(self) -> bool:

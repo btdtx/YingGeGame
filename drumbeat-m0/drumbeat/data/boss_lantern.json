@@ -13,9 +13,9 @@
     "ratio_of_hp": 0.05,
     "break_stun_s": 10.0,
     "hunter_fireball_damage_mult": 2.0,
-    "hunter_fireball_render_px": 224,
+    "hunter_fireball_render_px": 500,
     "hunter_fireball_radius_units": 0.75,
-    "note": "护盾 = 最大生命 1/20；伤害先扣护盾，击破后眩晕 10 秒且不再恢复；眩晕结束立刻蓄力锁定玩家，1 秒后发射巨型火球（整体可见火焰正好约 200px，伤害 2 倍）"
+    "note": "护盾 = 最大生命 1/20；伤害先扣护盾，击破后眩晕 10 秒且不再恢复；眩晕结束立刻蓄力锁定玩家，1 秒后发射巨型火球（可见火焰 500px，伤害 2 倍）"
   },
   "phases": [
     {
@@ -48,10 +48,10 @@
   },
   "fireball": {
     "frames": 4, "durations_ms": [80, 80, 80, 80], "size_px": 128,
-    "spawn_guard_s": 0.05, "radius_units": 0.60, "render_px": 124,
+    "spawn_guard_s": 0.05, "radius_units": 0.60, "render_px": 300,
     "charge_s": 1.0, "charge_frame": 1, "spread_deg": 8.0,
     "life_s": 6.0, "reflect_speed_mult": 1.15, "vulnerable_to_parry": true,
-    "note": "素材为 128px 画布，可见范围约 114x111px（alpha>0）；render_px=124 使屏幕整体可见火焰正好约 110px（最大维度）；方向由 vx 决定（left/right 素材）"
+    "note": "使用去掉透明留白的紧凑火球素材（57x34px）；render_px 为可见火焰的最大维度：普通 300px、破盾巨型 500px（shield.hunter_fireball_render_px）。发射时按瞄准方向 (vx,vy) 计算角度旋转素材，中心到火球顶部的连线指向目标；反弹后角度随 new vx 重算"
   },
   "reflect": {
     "perfect": { "damage": 30.0, "stun_s": 0.6, "energy": 50.0 },
@@ -76,7 +76,7 @@
     "trail_interval_s": 0.035,
     "trail_life_s": 0.45,
     "shake_s": 0.5,
-    "shake_px": 7.0,
+    "shake_px": 14.0,
     "note": "战败坠地：死亡瞬间先被余力托起 lift_units 单位（缓升，不倾倒），随后绕自身锚点顺时针缓慢倾斜 30° 并加速砸下（触地瞬间转完），灯笼本体边缘贴地（贴地深度由素材像素实时算出，见 boss_art.py），下坠过程留下渐隐拖尾，触地时全画面轻微震动 0.5 秒并扬起尘土"
   },
   "entrance": {

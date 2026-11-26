@@ -36,7 +36,14 @@
     "sight_units": 8.0,
     "sight_height_units": 3.0,
     "chase_speed": 2.4,
-    "attack_range_units": 1.9
+    "attack_range_units": 1.9,
+    "launch_h_units": 3.8,
+    "launch_v_units": 13.0,
+    "launch_gravity": 32.0,
+    "land_damage_ratio": 0.02,
+    "land_shake_px": 7.0,
+    "land_shake_s": 0.25,
+    "note": "蹲姿攻击击飞：抛物线 v0=13、g=32 → 顶点约 2.64 单位（约 1.5 倍角色身高）、滞空约 0.81 秒；落地全屏震动 7px 0.25 秒，并造成该小怪最大生命 2% 伤害。仅小怪可被击飞，Boss 与精英怪免疫"
   },
   "judgement": {
     "perfect_ms": 40,

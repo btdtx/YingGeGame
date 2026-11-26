@@ -233,8 +233,14 @@
       "source": "跑动四帧.png（run_0 腿部镜像派生，tools/make_walk_frames.py）",
       "output": "characters/player/run_4.png",
       "category": "player",
-      "native_size": [706, 841],
-      "final_size": [117, 140],
+      "native_size": [
+        706,
+        841
+      ],
+      "final_size": [
+        117,
+        140
+      ],
       "state": "run",
       "frame": 4,
       "scale_1/": 6
@@ -243,8 +249,14 @@
       "source": "跑动四帧.png（run_2 腿部镜像派生，tools/make_walk_frames.py）",
       "output": "characters/player/run_5.png",
       "category": "player",
-      "native_size": [713, 891],
-      "final_size": [118, 148],
+      "native_size": [
+        713,
+        891
+      ],
+      "final_size": [
+        118,
+        148
+      ],
       "state": "run",
       "frame": 5,
       "scale_1/": 6
@@ -707,6 +719,188 @@
         395
       ],
       "state": "lose"
+    },
+    {
+      "source": "11.25/待机帧（右1）.png",
+      "output": "characters/player/idle_r_0.png",
+      "category": "player",
+      "native_size": [
+        637,
+        1535
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_r_0"
+    },
+    {
+      "source": "11.25/待机帧（右2）.png",
+      "output": "characters/player/idle_r_1.png",
+      "category": "player",
+      "native_size": [
+        656,
+        1551
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_r_1"
+    },
+    {
+      "source": "11.25/待机帧(右3).png",
+      "output": "characters/player/idle_r_2.png",
+      "category": "player",
+      "native_size": [
+        630,
+        1538
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_r_2"
+    },
+    {
+      "source": "11.25/待机帧(右4).png",
+      "output": "characters/player/idle_r_3.png",
+      "category": "player",
+      "native_size": [
+        580,
+        1532
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_r_3"
+    },
+    {
+      "source": "11.25/待机帧（左1）.png",
+      "output": "characters/player/idle_l_0.png",
+      "category": "player",
+      "native_size": [
+        637,
+        1535
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_l_0"
+    },
+    {
+      "source": "11.25/待机帧（左2）.png",
+      "output": "characters/player/idle_l_1.png",
+      "category": "player",
+      "native_size": [
+        656,
+        1551
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_l_1"
+    },
+    {
+      "source": "11.25/待机帧(左3).png",
+      "output": "characters/player/idle_l_2.png",
+      "category": "player",
+      "native_size": [
+        630,
+        1538
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_l_2"
+    },
+    {
+      "source": "11.25/待机帧(左4).png",
+      "output": "characters/player/idle_l_3.png",
+      "category": "player",
+      "native_size": [
+        580,
+        1532
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "idle_l_3"
+    },
+    {
+      "source": "11.25/下蹲帧（右1）.png",
+      "output": "characters/player/crouch_r.png",
+      "category": "player",
+      "native_size": [
+        1034,
+        1680
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "crouch_r"
+    },
+    {
+      "source": "11.25/下蹲帧（左1).png",
+      "output": "characters/player/crouch_l.png",
+      "category": "player",
+      "native_size": [
+        1034,
+        1680
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "crouch_l"
+    },
+    {
+      "source": "11.25/蹲姿攻击1.png",
+      "output": "characters/player/crouch_atk_0.png",
+      "category": "player",
+      "native_size": [
+        1032,
+        1514
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "crouch_atk_0"
+    },
+    {
+      "source": "11.25/蹲姿攻击2.png",
+      "output": "characters/player/crouch_atk_1.png",
+      "category": "player",
+      "native_size": [
+        1166,
+        1364
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "crouch_atk_1"
+    },
+    {
+      "source": "11.25/蹲姿攻击3.png",
+      "output": "characters/player/crouch_atk_2.png",
+      "category": "player",
+      "native_size": [
+        1195,
+        1339
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "crouch_atk_2"
     }
   ]
 }

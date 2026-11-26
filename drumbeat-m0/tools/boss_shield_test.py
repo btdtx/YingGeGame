@@ -1,6 +1,6 @@
 """本轮六项改动的专项回归：
 
-1. 方向火球素材与尺寸（可见火焰约 110px、巨型约 200px）
+1. 方向火球素材与尺寸（可见火焰 300px、巨型 500px、按弹道旋转）
 2. 小怪坑洞边缘不坠坑
 3. 浮空障碍物（横梁 / 平台）可站立、侧面不瞬移
 4. 背景暗化 15%
@@ -61,18 +61,26 @@ def main() -> int:
     check("vx<0 自动取左向帧", left is not None and left is a.boss_fireball("left", 0))
     check("vx>0 自动取右向帧", right is not None and right is a.boss_fireball("right", 0))
     rp = int(DATA.boss["fireball"]["render_px"])
-    check("普通火球渲染尺寸 124px（整体可见≈110px）", rp == 124, f"render_px={rp}")
+    check("普通火球可见尺寸 300px", rp == 300, f"render_px={rp}")
     hunter_rp = int(DATA.boss["shield"]["hunter_fireball_render_px"])
-    check("巨型火球渲染尺寸 224px（整体可见≈200px）", hunter_rp == 224, f"render_px={hunter_rp}")
-    # 直接测量渲染后 alpha>0 的可见边界，避免只校验配置数字
+    check("巨型火球可见尺寸 500px", hunter_rp == 500, f"render_px={hunter_rp}")
+    check("紧凑火球帧加载（无透明留白）", a.boss_fireball_tight(0) is not None)
+    # 直接测量紧凑帧渲染后 alpha>0 的可见边界，避免只校验配置数字
     pygame.init()
     pygame.display.set_mode((1, 1))
-    for label, size, target in (("普通", rp, 110), ("巨型", hunter_rp, 200)):
-        img = a.scaled(a.boss_fireball("right", 0), size, size)
+    tight = a.boss_fireball_tight(0)
+    for label, size, target in (("普通", rp, 300), ("巨型", hunter_rp, 500)):
+        scale = size / max(tight.get_width(), tight.get_height())
+        img = a.scaled(tight, max(1, int(round(tight.get_width() * scale))),
+                       max(1, int(round(tight.get_height() * scale))))
         bb = img.get_bounding_rect(1)
         visible = max(bb.width, bb.height)
-        check(f"{label}火球整体可见尺寸≈{target}px", abs(visible - target) <= 6,
+        check(f"{label}火球可见尺寸≈{target}px", abs(visible - target) <= 6,
               f"可见={bb.width}x{bb.height}, 目标={target}")
+    # 发射角：素材顶部（+x）按弹道方向旋转；屏幕 y 向下，vy>0 对应向上飞
+    check("水平向右火球角度=0°", abs(Fireball(0, 0, 6, 0, 10).angle_deg) < 1e-6)
+    check("水平向左火球角度=180°", abs(abs(Fireball(0, 0, -6, 0, 10).angle_deg) - 180.0) < 1e-6)
+    check("斜上火球角度=45°（屏幕逆时针）", abs(Fireball(0, 0, 3, 3, 10).angle_deg - 45.0) < 1e-6)
     fb_h = Fireball(0, 0, -1, 0, 10, size_override=hunter_rp)
     check("Fireball 尺寸覆盖生效", fb_h.render_px == hunter_rp)
     check("Fireball 半径覆盖生效",
@@ -178,7 +186,7 @@ def main() -> int:
         base = float(b.phase["fireball_damage"])
         check("巨型火球伤害 2 倍", abs(sp["damage"] - base * 2.0) < 1e-6,
               f"dmg={sp['damage']}, base={base}")
-        check("巨型火球渲染 224px", sp["render_px"] == 224)
+        check("巨型火球渲染 500px", sp["render_px"] == 500)
         check("巨型火球半径放大", sp["radius_units"] > DATA.boss["fireball"]["radius_units"])
     check("护盾不因时间恢复", b.shield == 0.0)
 

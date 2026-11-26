@@ -10,7 +10,7 @@ import math
 
 import pygame
 
-from .assets import BOSS_ANCHOR, Assets
+from .assets import BOSS_ANCHOR, FACING_DIRECT_STATES, Assets
 from .boss_art import (BOSS_RENDER_SCALE, alpha_mask, effective_rotation,
                        light_bands, rotated_anchor_px)
 from .config import DATA, PIXELS_PER_UNIT, SCREEN_H, SCREEN_W
@@ -237,6 +237,7 @@ class Renderer:
         self._layers: dict[str, tuple | None] = {}
         self._anim_dist = 0.0
         self._last_px = 0.0
+        self._idle_t = 0.0             # 待机动画计时（4 帧循环）
         self._hp_fx = BarFx("hp")
         self._energy_fx = BarFx("energy")
         self._dust: list[dict] = []        # 坠地冲击尘土 / 火星
@@ -337,7 +338,7 @@ class Renderer:
         entrance = boss is not None and getattr(boss, "entrance_state", "idle") == "running"
         if boss is not None and not entrance:
             self._draw_boss(surf, boss)
-        self._draw_player(surf, player, combat, debug)
+        self._draw_player(surf, player, combat, debug, dt)
         for fb in getattr(level, "fireballs", ()):
             self._draw_fireball(surf, fb)
         if entrance:
@@ -558,22 +559,33 @@ class Renderer:
         surf.blit(img, img.get_rect(midbottom=(x, y)))
         return True
 
-    def _player_state(self, player, combat) -> tuple[str | None, int]:
+    def _player_state(self, player, combat, dt: float = 0.0) -> tuple[str | None, int]:
+        """返回（动作名, 帧号）；左右待机/下蹲帧自带朝向，不再叠加翻转。"""
         if player.dead:
             return "death", 0
+        if combat.attack_id == "crouch_atk":
+            # 3 帧按起手/命中/收招推进：crouch_atk_0/1/2
+            p = combat.phase
+            f = 0 if p == "startup" else (1 if p == "active" else 2)
+            return "crouch_atk", f
         if combat.attack_id:
             return "attack", 0
         if not player.on_ground:
             return "air", 0
         if player.sliding:
             return "run", 0
+        if getattr(player, "crouching", False):
+            return ("crouch_l" if player.facing < 0 else "crouch"), 0
         self._anim_dist += abs(player.x - self._last_px)
         self._last_px = player.x
         if abs(player.vx) > 0.4:
             # 8 拍循环：右触地 → 过渡 → 左触地 → 过渡 →（第二组触地姿）→ 过渡，
             # run_4/run_5 为腿部镜像得到的对侧腿帧，实现左右腿交替
             return "run", RUN_CYCLE[int(self._anim_dist / 0.45) % len(RUN_CYCLE)]
-        return "run", 0        # 缺 idle 素材，暂以跑动首帧站立
+        # 静止待机：按朝向取左右素材，4 帧循环（每帧 0.16s）
+        self._idle_t += max(0.0, dt)
+        frame = int(self._idle_t / 0.16) % 4
+        return ("idle_l" if player.facing < 0 else "idle"), frame
 
     def _draw_dash_trail(self, surf: pygame.Surface, player, x: int, y: int) -> None:
         """抢步闪行光轨：沿弹道反方向的渐隐残影，纯表现、基于 dash 计时。"""
@@ -606,15 +618,18 @@ class Renderer:
                                  pygame.Rect(0, 0, w, h), border_radius=4)
                 surf.blit(ghost, (tx - w // 2, y - h))
 
-    def _draw_player(self, surf: pygame.Surface, player, combat, debug: bool = False) -> None:
+    def _draw_player(self, surf: pygame.Surface, player, combat, debug: bool = False,
+                     dt: float = 0.0) -> None:
         x, y = self.cam.to_screen(player.x, player.y)
-        state, frame = self._player_state(player, combat)
+        state, frame = self._player_state(player, combat, dt)
         spr = self.assets.player(state, frame) if state else None
         tint = (70, 55, 0) if player.invincible else None
         yscale = 0.55 if player.sliding else 1.0
+        # idle/idle_l 等素材自带朝向，避免二次翻转；其余按 player.facing 翻转
+        draw_facing = 1 if state in FACING_DIRECT_STATES else player.facing
         if player.dash_t > 0.0:
             self._draw_dash_trail(surf, player, x, y)
-        if not self._blit_actor(surf, spr, x, y, player.facing, yscale, tint):
+        if not self._blit_actor(surf, spr, x, y, draw_facing, yscale, tint):
             self._draw_player_fallback(surf, player)
 
         # 攻击判定框只在调试面板打开时绘制，常规游玩不叠加任何东西在角色上
@@ -860,18 +875,21 @@ class Renderer:
 
     def _draw_fireball(self, surf: pygame.Surface, fb) -> None:
         x, y = self.cam.to_screen(fb.x, fb.y)
-        size = fb.render_px
-        # 按飞行方向取对应朝向的素材：火焰尾迹与弹道一致。
-        # 反弹后 owner=player 且 vx 反向，自动切换到相反方向的帧。
-        spr = self.assets.boss_fireball(fb.vx, fb.frame)
-        if spr is not None:
-            img = self.assets.scaled(spr, size, size)
+        # 紧凑火球素材：去掉透明留白后按可见尺寸放大，普通 300px / 巨型 500px。
+        # 素材亮头（顶部）朝 +x，按弹道角旋转，使「中心→顶部」连线指向目标。
+        spr = self.assets.boss_fireball_tight(fb.frame)
+        if spr is not None and spr.get_width() > 0 and spr.get_height() > 0:
+            visible = max(1, int(fb.render_px))
+            scale = visible / max(spr.get_width(), spr.get_height())
+            w = max(1, int(round(spr.get_width() * scale)))
+            h = max(1, int(round(spr.get_height() * scale)))
+            img = self.assets.scaled(spr, w, h)
             if fb.owner == "player":
-                # 反弹火球：青白色调标识归属，朝向仍由 vx 决定
                 img = self.assets.tinted(img, (0, 70, 80))
             if fb.state == "dying":
                 k = max(0.0, 1.0 - fb.die_t / 0.08)
-                img = self.assets.scaled(img, max(1, int(size * k)), max(1, int(size * k)))
+                img = self.assets.scaled(img, max(1, int(w * k)), max(1, int(h * k)))
+            img = self.assets.rotated(img, fb.angle_deg)
             surf.blit(img, img.get_rect(center=(x, y)))
             return
         # 缺图回退
@@ -890,7 +908,7 @@ class Renderer:
             return
 
         state = {"patrol": "walk", "chase": "walk", "startup": "attack1", "active": "attack2",
-                 "recovery": "attack1", "stun": "block"}.get(e.state)
+                 "recovery": "attack1", "stun": "block", "launched": "attack2"}.get(e.state)
         tint = (140, 20, 20) if e.hit_flash_t > 0 else None
         if not self._blit_actor(surf, self.assets.enemy(state) if state else None, x, y, e.facing, 1.0, tint):
             self._draw_enemy_fallback(surf, e)

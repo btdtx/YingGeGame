@@ -40,10 +40,18 @@ if sys.platform == "win32":
 PLAYER_FILES = {
     "run": ["run_0.png", "run_1.png", "run_2.png", "run_3.png",
             "run_4.png", "run_5.png"],
+    # 11.25 新增：左右待机各 4 帧（按标注顺序 1→4）
+    "idle": ["idle_r_0.png", "idle_r_1.png", "idle_r_2.png", "idle_r_3.png"],
+    "idle_l": ["idle_l_0.png", "idle_l_1.png", "idle_l_2.png", "idle_l_3.png"],
+    "crouch": ["crouch_r.png"],                 # 下蹲预备（朝右）
+    "crouch_l": ["crouch_l.png"],               # 下蹲预备（朝左）
+    "crouch_atk": ["crouch_atk_0.png", "crouch_atk_1.png", "crouch_atk_2.png"],
     "air": ["jump.png"],
     "attack": ["charge.png"],
     "death": ["death.png"],
 }
+# 这些状态的素材自带朝向（右向帧 / 左向帧），绘制时不应再按 facing 翻转
+FACING_DIRECT_STATES = ("idle", "idle_l", "crouch", "crouch_l")
 ENEMY_FILES = {
     "walk": ["walk.png"],
     "idle": ["idle.png"],
@@ -84,6 +92,7 @@ class Assets:
         self._flipped: dict[int, pygame.Surface] = {}
         self._tinted: dict[tuple, pygame.Surface] = {}
         self._fogged: dict[tuple, pygame.Surface] = {}
+        self._rotated: dict[tuple, pygame.Surface] = {}
         self.loaded = 0
         self.missing = 0
         self._preload()
@@ -124,6 +133,8 @@ class Assets:
                 for i in range(1, count + 1):
                     self._load(f"characters/boss/fireball/fireball_{i:02d}.png")
                     self._load(f"characters/boss/fireball/fireball_l_{i:02d}.png")
+                    # 紧凑帧：去掉透明留白，供按角度旋转放大使用
+                    self._load(f"characters/boss/fireball/fireball_tight_{i:02d}.png")
                 continue
             for i in range(1, count + 1):
                 self._load(f"characters/boss/{action}/{action}_{i:02d}.png")
@@ -166,6 +177,21 @@ class Assets:
             direction = "left" if direction < 0 else "right"
         key = "fireball_l" if direction == "left" else "fireball"
         return self._raw.get(f"characters/boss/fireball/{key}_{(frame % count) + 1:02d}.png")
+
+    def boss_fireball_tight(self, frame: int = 0):
+        """取去掉透明留白的紧凑火球帧（右向基准，旋转由渲染层按弹道计算）。"""
+        count = int(BOSS_FILES.get("fireball", 4))
+        return self._raw.get(f"characters/boss/fireball/fireball_tight_{(frame % count) + 1:02d}.png")
+
+    def rotated(self, surf: pygame.Surface, angle: float) -> pygame.Surface:
+        """按角度旋转（逆时针为正），带缓存。用于火球按瞄准方向定向。"""
+        a = round(float(angle) % 360.0, 1)
+        key = (id(surf), a)
+        s = self._rotated.get(key)
+        if s is None:
+            s = pygame.transform.rotate(surf, a)
+            self._rotated[key] = s
+        return s
 
     # ------------------------------------------------------------------ 变换（带缓存）
     def scaled(self, surf: pygame.Surface, w: int, h: int) -> pygame.Surface:

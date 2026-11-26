@@ -404,15 +404,11 @@ class Game:
         if frame.just_pressed("dash"):
             p.request_dash()
 
-        # 攻击 / 对击 / 矮子步 / 劈山
+        # 攻击 / 对击 / 蹲姿挥槌（S+J）/ 劈山（空中 S+J）
         atk_t = frame.first_press_time("attack")
         if atk_t is not None:
-            if frame.held.get("down") and p.on_ground:
-                p.sliding = True
-                p.slide_t = float(DATA.motion["slide_duration_ms"]) / 1000.0
-            else:
-                ev = self.combat.press_attack(atk_t, p, bool(frame.held.get("down")), self.level)
-                self._consume_events(ev)
+            ev = self.combat.press_attack(atk_t, p, bool(frame.held.get("down")), self.level)
+            self._consume_events(ev)
 
         if frame.just_pressed("finisher"):
             ev = self.combat.release_finisher(p, self.level)
@@ -498,6 +494,8 @@ class Game:
             e_ev = e.update(dt, p, t)
             if e_ev.get("hit_player"):
                 self._hurt_player(e_ev["hit_player"], t, "受击")
+            if e_ev.get("enemy_landed"):
+                self._enemy_landed(e_ev["enemy_landed"], t)
 
         # 陷阱
         box = p.aabb()
@@ -573,6 +571,15 @@ class Game:
         self.energy.add_hurt()
         self.audio.schedule(t, self.bank.feedback["hurt"], 0.8)
         self._say(label, 0.5, RED)
+
+    def _enemy_landed(self, info: dict, t: float) -> None:
+        """蹲姿挥槌击飞的小怪落地：全屏轻微震动 + 落地鼓点。伤害已在 Enemy 内结算。"""
+        cfg = DATA.enemy
+        self.renderer.cam.shake(float(cfg["land_shake_px"]), float(cfg["land_shake_s"]))
+        try:
+            self.audio.schedule(t, self.bank.samples["咚"], 0.7)
+        except Exception:                      # pragma: no cover - 音频不可用时静默降级
+            pass
 
     def _consume_boss_events(self, ev: dict, t: float) -> None:
         if not ev:
