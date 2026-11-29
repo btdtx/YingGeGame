@@ -14,7 +14,7 @@
 | Prefab / 蓝图 | 无 | 0 | 对象由 `level.py` 的 `Level` / `Enemy` 在运行时构造 |
 | 角色贴图 | `drumbeat-m0/assets/characters/player/` | PNG × 7 | `run_0..3`、`jump`、`charge`、`death` |
 | 敌人贴图 | `drumbeat-m0/assets/characters/enemy/` | PNG × 8 | `idle`、`walk`、`attack1`、`attack2`、`block`、`defeat_0..2` |
-| 环境贴图 | `drumbeat-m0/assets/environment/` | PNG × 19 | 天空、云朵、远景层、中景、前景层、地面砖；新增 `spike_0..4`（伸缩地刺 5 帧）与 `stone_wall`（祠堂石墙） |
+| 环境贴图 | `drumbeat-m0/assets/environment/` | PNG × 22 | 天空、云朵、远景层、中景、前景层、地面砖；`spike.png`（普通地刺单图，整图上下位移做伸缩）、`bomb_0..4`（炸弹引信/爆炸/烟尘 5 帧）与 `stone_wall`（祠堂石墙） |
 | UI 贴图 | `drumbeat-m0/assets/ui/` | PNG × 3 | `win`、`win_alt`、`lose` |
 | 模型 | 无 | 0 | 2D 像素游戏，不使用模型文件 |
 | 音频 | 无音频文件 | 0 | `synth.py` 运行时程序化合成锣鼓与反馈音 |
@@ -92,7 +92,7 @@
 
 1. 玩家动作素材仅覆盖 run/jump/charge/death；`idle`、挥槌三段、凌空挥槌、劈山、对击、矮子步、抢步、受击、满堂彩均缺（见 README 与《待完成清单》）。[确认]
 2. 敌人缺 `hurt` / `stun` 帧；`hurt` 目前用叠色闪红代替。[确认]
-3. 障碍物素材已补齐：`art-source/陷阱` 伸缩地刺 5 帧 + `art-source/路障/石墙.jpeg`，由 `tools/make_trap_frames.py` 生成游戏资源；HUD 部分面板仍为程序化绘制。[确认]
+3. 障碍物素材已补齐：`art-source/陷阱/普通地刺`（单图，做伸缩）+ `art-source/陷阱/炸弹`（爆炸 5 帧）+ `art-source/路障/石墙.jpeg`，由 `tools/make_trap_frames.py` 生成游戏资源。炸弹抠图用 `cutout_bomb()`：先按通用 cutout 保住黑弹体/火光/烟尘，再从边缘 flood fill 剔除被强光冲白的粉色泛光（避免矩形残影）。HUD 部分面板仍为程序化绘制。[确认]
 4. 无音频素材，四档锣鼓全部由 `synth.py` 合成。[确认]
 5. 11.25 角色帧与陷阱/路障已有入库生成脚本（`tools/make_1125_frames.py`、`tools/make_trap_frames.py`）；`art-source/picture` 的早期素材处理脚本仍未入库（`build_assets.py` 未实现）。[确认]
 6. `manifest.json` 未被代码读取，修改它不会影响游戏。[确认]

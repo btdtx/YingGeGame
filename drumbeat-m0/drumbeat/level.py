@@ -10,6 +10,76 @@ from .fireball import Fireball
 from .motion import Rect
 
 
+class Bomb:
+    """地面炸弹：玩家进入感应范围后引信燃烧 → 爆炸 → 烟尘 → 冷却复位。
+
+    帧对应（art-source/陷阱/炸弹）：
+      frame 0/1 引信燃烧，frame 2/3 爆炸（仅此时伤害），frame 4 烟尘。
+    """
+
+    def __init__(self, spec: dict, tuning: dict):
+        self.rect = Rect(float(spec["x"]), float(spec["y"]),
+                         float(spec.get("w", 1.8)), float(spec.get("h", 1.8)))
+        self.damage = float(spec.get("damage", tuning.get("damage", 22.0)))
+        sense = float(spec.get("sense_units", tuning.get("sense_units", 2.6)))
+        cx = self.rect.x + self.rect.w / 2.0
+        self.sense_rect = Rect(cx - sense, self.rect.y - 0.5, sense * 2.0, self.rect.h + 1.0)
+        self.fuse_s = float(tuning.get("fuse_s", 0.8))
+        self.blast_s = float(tuning.get("blast_s", 0.3))
+        self.smoke_s = float(tuning.get("smoke_s", 0.4))
+        self.cooldown_s = float(tuning.get("cooldown_s", 2.0))
+        self.reset()
+
+    def reset(self) -> None:
+        self.state = "idle"          # idle / fuse / blast / smoke / cooldown
+        self.t = 0.0
+        self.frame = 0
+        self.hit_done = False
+
+    def update(self, dt: float, player_box: Rect | None) -> bool:
+        """推进状态机。返回 True 表示本帧爆炸命中玩家（伤害只结算一次）。"""
+        dt = float(dt)
+        hit = False
+        if self.state == "idle":
+            if player_box is not None and player_box.overlaps(self.sense_rect):
+                self.state = "fuse"
+                self.t = 0.0
+                self.frame = 0
+            return hit
+
+        self.t += dt
+        if self.state == "fuse":
+            self.frame = 0 if self.t < self.fuse_s / 2.0 else 1
+            if self.t >= self.fuse_s:
+                self.state = "blast"
+                self.t = 0.0
+                self.frame = 2
+        elif self.state == "blast":
+            self.frame = 2 if self.t < self.blast_s / 2.0 else 3
+            if not self.hit_done and player_box is not None and player_box.overlaps(self.rect):
+                self.hit_done = True
+                hit = True
+            if self.t >= self.blast_s:
+                self.state = "smoke"
+                self.t = 0.0
+                self.frame = 4
+        elif self.state == "smoke":
+            self.frame = 4
+            if self.t >= self.smoke_s:
+                self.state = "cooldown"
+                self.t = 0.0
+                self.frame = 0
+        elif self.state == "cooldown":
+            if self.t >= self.cooldown_s:
+                self.reset()
+        return hit
+
+    @property
+    def visible(self) -> bool:
+        """冷却期不显示炸弹（已爆掉），idle/fuse/blast/smoke 均显示。"""
+        return self.state != "cooldown"
+
+
 class Enemy:
     """巡逻兵：直线巡逻 + 近战挥砍。攻击有明确前摇，支持对击弹反。"""
 
@@ -266,7 +336,8 @@ class Level:
         self.platform_rects = [Rect(s["x"], s["y"], s["w"], s["h"]) for s in d["solids"] if s["kind"] == "platform"]
         self.low_wall_rects = [Rect(s["x"], s["y"], s["w"], s["h"]) for s in d["low_walls"]]
         self.solid_rects = self.ground_rects + self.low_wall_rects
-        self.hazard_rects = [Rect(s["x"], s["y"], s["w"], s["h"]) for s in d["hazards"]]
+        self.hazard_rects = [Rect(s["x"], s["y"], s["w"], s["h"])
+                             for s in d["hazards"] if s.get("kind", "spike") == "spike"]
 
         self.enemy_specs = d["enemies"]
         self.enemies: list[Enemy] = []
@@ -274,19 +345,46 @@ class Level:
         self.boss_trigger_x = float(d.get("boss_trigger_x", DATA.boss["arena"]["trigger_x"]))
         self.boss_engaged = False
         self.fireballs: list[Fireball] = []
-        # 伸缩地刺：5 帧循环，仅伸出阶段（第 2/3 帧）有伤害判定
+        # 地刺：普通地刺单图 + 整图上下位移做伸缩（不再用多帧素材）
+        tune = d.get("trap_tuning", {})
+        self.spike_cycle_s = float(tune.get("spike_cycle_s", 1.6))
+        self.spike_up_s = float(tune.get("spike_up_s", 0.35))
+        self.spike_hold_s = float(tune.get("spike_hold_s", 0.35))
+        self.spike_threshold = float(tune.get("spike_active_at", 0.55))
         self.trap_t = 0.0
-        self.spike_frame = 0
+        self.spike_extend = 0.0        # 0=完全收起（藏入地下），1=完全伸出
         self.spike_active = False
+        # 炸弹：kind=bomb 的 hazard 各自独立状态机
+        bomb_tune = tune.get("bomb", {})
+        self.bombs = [Bomb(s, bomb_tune) for s in d["hazards"] if s.get("kind") == "bomb"]
         self.reset()
 
-    def update_traps(self, dt: float) -> None:
-        """推进地刺动画；伤害判定与画面帧同步。"""
-        frame_s = 0.18
-        cycle = frame_s * 5.0
-        self.trap_t = (self.trap_t + float(dt)) % cycle
-        self.spike_frame = min(4, int(self.trap_t / frame_s))
-        self.spike_active = self.spike_frame in (1, 2)
+    def update_traps(self, dt: float, player_box: Rect | None = None) -> list[dict]:
+        """推进地刺伸缩与炸弹状态机。
+
+        返回本帧的陷阱事件（目前只有炸弹爆炸命中）：
+          [{"type": "bomb_blast", "damage": float, "rect": Rect}, ...]
+        """
+        dt = float(dt)
+        # 地刺：在一个周期内 收起→伸出→保持→缩回
+        self.trap_t = (self.trap_t + dt) % self.spike_cycle_s
+        up, hold = self.spike_up_s, self.spike_hold_s
+        if self.trap_t < up:
+            self.spike_extend = self.trap_t / max(1e-6, up)
+        elif self.trap_t < up + hold:
+            self.spike_extend = 1.0
+        elif self.trap_t < up * 2.0 + hold:
+            self.spike_extend = 1.0 - (self.trap_t - up - hold) / max(1e-6, up)
+        else:
+            self.spike_extend = 0.0
+        self.spike_extend = max(0.0, min(1.0, self.spike_extend))
+        self.spike_active = self.spike_extend >= self.spike_threshold
+
+        events: list[dict] = []
+        for b in self.bombs:
+            if b.update(dt, player_box):
+                events.append({"type": "bomb_blast", "damage": b.damage, "rect": b.rect})
+        return events
 
     def reset(self) -> None:
         self.enemies = [Enemy(s, self) for s in self.enemy_specs]
@@ -294,8 +392,10 @@ class Level:
         self.boss_engaged = False
         self.fireballs.clear()
         self.trap_t = 0.0
-        self.spike_frame = 0
+        self.spike_extend = 0.0
         self.spike_active = False
+        for b in self.bombs:
+            b.reset()
 
     def engage_boss(self) -> bool:
         """玩家越过触发线时召唤 Boss；重复调用无副作用。返回是否首次触发。"""

@@ -75,9 +75,10 @@ ENV_FILES = {
     "fore4": "前景层_4.png",
     "ground": "ground_tile.png",
 }
-# 新增陷阱 / 路障：伸缩地刺 5 帧 + 祠堂石墙
+# 陷阱 / 路障：普通地刺单图（整图上下位移做伸缩）+ 炸弹 5 帧 + 祠堂石墙
 TRAP_FILES = {
-    "spike": ["spike_0.png", "spike_1.png", "spike_2.png", "spike_3.png", "spike_4.png"],
+    "spike": ["spike.png"],
+    "bomb": ["bomb_0.png", "bomb_1.png", "bomb_2.png", "bomb_3.png", "bomb_4.png"],
     "stone_wall": ["stone_wall.png"],
 }
 UI_FILES = {"win": "win.png", "win_alt": "win_alt.png", "lose": "lose.png", "title": "title.png"}

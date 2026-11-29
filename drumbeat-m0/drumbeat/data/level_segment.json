@@ -22,8 +22,25 @@
   ],
   "hazards": [
     { "x": 9.0, "y": 0.0, "w": 2.0, "h": 0.6, "kind": "spike" },
-    { "x": 27.0, "y": 0.0, "w": 2.0, "h": 0.6, "kind": "spike" }
+    { "x": 27.0, "y": 0.0, "w": 2.0, "h": 0.6, "kind": "spike" },
+    { "x": 21.0, "y": 0.0, "w": 1.8, "h": 1.8, "kind": "bomb", "sense_units": 2.6, "damage": 22.0 },
+    { "x": 30.5, "y": 0.0, "w": 1.8, "h": 1.8, "kind": "bomb", "sense_units": 2.6, "damage": 22.0 }
   ],
+  "trap_tuning": {
+    "note": "地刺用普通地刺单图整图上下位移做伸缩；炸弹玩家靠近触发，帧0/1引信、帧2/3爆炸（仅此伤害）、帧4烟尘。",
+    "spike_cycle_s": 1.6,
+    "spike_up_s": 0.35,
+    "spike_hold_s": 0.35,
+    "spike_active_at": 0.55,
+    "bomb": {
+      "damage": 22.0,
+      "sense_units": 2.6,
+      "fuse_s": 0.8,
+      "blast_s": 0.3,
+      "smoke_s": 0.4,
+      "cooldown_s": 2.0
+    }
+  },
   "low_walls": [
     { "x": 13.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall" },
     { "x": 23.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall" }

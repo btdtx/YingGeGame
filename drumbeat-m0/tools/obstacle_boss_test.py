@@ -42,23 +42,22 @@ def main() -> int:
 
     print("【1. 新素材加载】")
     a = Assets()
-    spikes = [a.trap("spike", i) for i in range(5)]
-    check("伸缩地刺 5 帧加载", all(s is not None for s in spikes))
+    check("普通地刺单图加载", a.trap("spike", 0) is not None)
+    check("炸弹 5 帧加载", all(a.trap("bomb", i) is not None for i in range(5)))
     check("祠堂石墙贴图加载", a.trap("stone_wall", 0) is not None)
 
-    print("【2. 地刺动画与伤害帧】")
+    print("【2. 地刺整图伸缩与伤害】")
     g = Game()
     g.audio = NullAudioEngine()
     g.state = "playing"
-    seen = set()
-    active_frames = set()
+    exts = []
     for _ in range(200):
-        g.level.update_traps(FIXED_DT)
-        seen.add(g.level.spike_frame)
-        if g.level.spike_active:
-            active_frames.add(g.level.spike_frame)
-    check("5 帧循环完整", seen == {0, 1, 2, 3, 4}, str(sorted(seen)))
-    check("仅伸出帧造成伤害", active_frames == {1, 2}, str(sorted(active_frames)))
+        g.level.update_traps(FIXED_DT, None)
+        exts.append(g.level.spike_extend)
+    check("伸缩覆盖收起与伸出", min(exts) <= 0.05 and max(exts) >= 0.99,
+          f"min={min(exts):.2f}, max={max(exts):.2f}")
+    check("伸出阶段才造成伤害",
+          all(e >= g.level.spike_threshold for e in exts if g.level.spike_active))
 
     hz = g.level.hazard_rects[0]
     p = g.player
@@ -67,14 +66,19 @@ def main() -> int:
     p.on_ground = True
     p.invincible_t = 0.0
     p.hp = 100.0
-    g.level.trap_t = 0.0           # 第 0 帧：收起
+    g.level.trap_t = 0.0
+    g.level.spike_extend = 0.0
+    g.level.spike_active = False
     g._step(FIXED_DT, 0.0)
     check("刺收起时踩上去不掉血", p.hp == 100.0, f"hp={p.hp}")
     p.x = (hz.left + hz.right) / 2.0
     p.y = 0.0
+    p.on_ground = True
     p.invincible_t = 0.0
     p.hp = 100.0
-    g.level.trap_t = 0.3           # 第 1 帧：伸出
+    g.level.trap_t = g.level.spike_up_s + g.level.spike_hold_s / 2.0
+    g.level.spike_extend = 1.0
+    g.level.spike_active = True
     g._step(FIXED_DT, 0.0)
     check("刺伸出时踩上去受伤", p.hp < 100.0, f"hp={p.hp}")
 

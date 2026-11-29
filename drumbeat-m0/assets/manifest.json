@@ -903,74 +903,88 @@
       "state": "crouch_atk_2"
     },
     {
-      "source": "陷阱/伸缩地刺/伸缩地刺 (1).jpeg",
-      "output": "environment/spike_0.png",
+      "source": "陷阱/普通地刺/常规地刺陷阱.jpeg",
+      "output": "environment/spike.png",
       "category": "environment",
       "native_size": [
-        1472,
-        1008
+        1306,
+        810
       ],
       "final_size": [
         220,
-        151
+        136
       ],
-      "state": "spike_0"
+      "state": "spike"
     },
     {
-      "source": "陷阱/伸缩地刺/伸缩地刺 (2).jpeg",
-      "output": "environment/spike_1.png",
+      "source": "陷阱/炸弹/炸弹爆炸1.png",
+      "output": "environment/bomb_0.png",
       "category": "environment",
       "native_size": [
-        1429,
-        478
+        784,
+        1084
       ],
       "final_size": [
-        220,
-        74
+        256,
+        354
       ],
-      "state": "spike_1"
+      "state": "bomb_0"
     },
     {
-      "source": "陷阱/伸缩地刺/伸缩地刺 (3).jpeg",
-      "output": "environment/spike_2.png",
+      "source": "陷阱/炸弹/炸弹爆炸2.png",
+      "output": "environment/bomb_1.png",
       "category": "environment",
       "native_size": [
-        1429,
-        588
+        818,
+        1106
       ],
       "final_size": [
-        220,
-        91
+        256,
+        346
       ],
-      "state": "spike_2"
+      "state": "bomb_1"
     },
     {
-      "source": "陷阱/伸缩地刺/伸缩地刺 (4).jpeg",
-      "output": "environment/spike_3.png",
+      "source": "陷阱/炸弹/炸弹爆炸3.png",
+      "output": "environment/bomb_2.png",
       "category": "environment",
       "native_size": [
-        1430,
-        480
+        1310,
+        1116
       ],
       "final_size": [
-        220,
-        74
+        256,
+        218
       ],
-      "state": "spike_3"
+      "state": "bomb_2"
     },
     {
-      "source": "陷阱/伸缩地刺/伸缩地刺 (5).jpeg",
-      "output": "environment/spike_4.png",
+      "source": "陷阱/炸弹/炸弹爆炸4.png",
+      "output": "environment/bomb_3.png",
       "category": "environment",
       "native_size": [
-        1430,
-        466
+        1171,
+        1024
       ],
       "final_size": [
-        220,
-        72
+        256,
+        224
       ],
-      "state": "spike_4"
+      "state": "bomb_3"
+    },
+    {
+      "source": "陷阱/炸弹/炸弹爆炸5.png",
+      "output": "environment/bomb_4.png",
+      "category": "environment",
+      "native_size": [
+        776,
+        1045
+      ],
+      "final_size": [
+        256,
+        345
+      ],
+      "state": "bomb_4"
     },
     {
       "source": "路障/石墙.jpeg",

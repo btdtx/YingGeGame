@@ -326,6 +326,7 @@ class Renderer:
             self._draw_obstacle(surf, r)
         for r in level.hazard_rects:
             self._draw_spikes(surf, r, level)
+        self._draw_bombs(surf, level)
 
         # 终点
         gx, gy = self.cam.to_screen(level.goal_x, 0.0)
@@ -535,23 +536,57 @@ class Renderer:
         pygame.draw.rect(surf, edge, pygame.Rect(x, y, int(ww * PIXELS_PER_UNIT), int(wh * PIXELS_PER_UNIT)), 2)
 
     def _draw_spikes(self, surf, r, level) -> None:
-        """伸缩地刺：5 帧素材按关卡动画帧绘制，刺收起时只留金属底座。"""
-        spr = self.assets.trap("spike", getattr(level, "spike_frame", 2))
+        """普通地刺整图上下位移做伸缩：extend=0 藏入地下，1 完全伸出。
+
+        素材是三根金色尖刺 + 底座。整张图随 extend 上下移动，超出地面
+        的部分用 clip 裁掉，于是看起来像从地里长出来又缩回去。
+        """
+        spr = self.assets.trap("spike", 0)
+        x, ground = self.cam.to_screen(r.x, r.y)
+        w = max(4, int(round(r.w * PIXELS_PER_UNIT)))
+        h = max(4, int(round(spr.get_height() * w / max(1, spr.get_width())))) if spr else 0
         if spr is None:
-            # 缺图回退：保留原三角形提示，避免陷阱不可见
+            # 缺图回退：三角形随伸出高度变化
+            extend = getattr(level, "spike_extend", 1.0)
             n = max(2, int(r.w / 0.4))
             step = r.w / n
             for i in range(n):
                 x0, y0 = self.cam.to_screen(r.x + i * step, r.y)
-                x1, y1 = self.cam.to_screen(r.x + (i + 0.5) * step, r.y + r.h)
+                x1, y1 = self.cam.to_screen(r.x + (i + 0.5) * step, r.y + r.h * extend)
                 x2, y2 = self.cam.to_screen(r.x + (i + 1) * step, r.y)
                 pygame.draw.polygon(surf, ORANGE, [(x0, y0), (x1, y1), (x2, y2)])
             return
-        x, bottom = self.cam.to_screen(r.x, r.y)
-        w = max(4, int(round(r.w * PIXELS_PER_UNIT)))
-        h = max(4, int(round(spr.get_height() * w / max(1, spr.get_width()))))
+        extend = getattr(level, "spike_extend", 1.0)
         img = self.assets.scaled(spr, w, h)
-        surf.blit(img, img.get_rect(midbottom=(x + w // 2, bottom)))
+        # 完全伸出时底边距地面 0；完全收起时下沉 82% 高度，露出一点底座
+        # 让玩家能识别陷阱位置（真全藏会让地面看起来干净，玩家踩上去措手不及）
+        bottom = ground + int(round((1.0 - extend) * h * 0.82))
+        rect = img.get_rect(midbottom=(x + w // 2, bottom))
+        clip = surf.get_clip()
+        surf.set_clip(pygame.Rect(clip.left, clip.top, clip.width, max(0, ground - clip.top)))
+        surf.blit(img, rect)
+        surf.set_clip(clip)
+
+    def _draw_bombs(self, surf, level) -> None:
+        """炸弹陷阱：按状态机帧绘制。引信燃烧时轻微跳动提示，爆炸帧放大。"""
+        for b in getattr(level, "bombs", []):
+            if not b.visible:
+                continue
+            spr = self.assets.trap("bomb", b.frame)
+            if spr is None:
+                continue
+            x, ground = self.cam.to_screen(b.rect.x, b.rect.y)
+            w = max(4, int(round(b.rect.w * PIXELS_PER_UNIT)))
+            h = max(4, int(round(spr.get_height() * w / max(1, spr.get_width()))))
+            img = self.assets.scaled(spr, w, h)
+            rect = img.get_rect(midbottom=(x + w // 2, ground))
+            surf.blit(img, rect)
+            # 引信燃烧阶段画红色警示圈，随倒计时闪烁提示即将爆炸
+            if b.state == "fuse":
+                phase = (b.t / max(1e-6, b.fuse_s)) * 4.0
+                if int(phase) % 2 == 0:
+                    pygame.draw.ellipse(surf, (255, 60, 40),
+                                        pygame.Rect(rect.left - 4, ground - 6, rect.width + 8, 12), 2)
 
     def _draw_obstacle(self, surf, r) -> None:
         """祠堂石墙：按碰撞矩形宽度平铺贴图，视觉与地面碰撞盒一致。"""
