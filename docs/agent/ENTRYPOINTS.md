@@ -58,7 +58,7 @@ run.bat / 双击 exe
    - `state == "playing"` 时累加 `acc`，按 `FIXED_DT = 1/120` 执行 `_step`，单帧最多 8 步，超过则丢弃余量（app.py:186-193）。
    - `state == "dead"` 时累加死亡计时，满 1.5s 自动 `restart(full=True)`（app.py:194-197）。
 7. `_update_flash(real_dt)` 衰减判定闪光与提示文字（app.py:315-320）。
-8. `_render(t)`：相机跟随 → `draw_world` → `draw_hud` → 状态文字/帮助/面板（app.py:375-413）。
+8. `_render(t, dt)`：相机推进（死区/前瞻/边界/变焦）→ `draw_world` 到独立世界缓冲 → 带震动偏移/微旋转贴屏 → `draw_hud` 与状态文字/帮助/面板直接画屏幕（世界与 HUD 分层，HUD 不抖）。
 9. `pygame.display.flip()`（app.py:201）。
 10. 若设置 `DRUMBEAT_SMOKE_FRAMES`，达到帧数后退出（app.py:204-205）。
 

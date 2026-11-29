@@ -50,7 +50,7 @@
 | 二段跳 | 空中再次跳跃，第二段初速为 0.8 倍 | `feel_params.json`、`motion.py:191-194` |
 | 土狼时间 / coyote | 离开平台后仍可起跳的 100ms 宽限 | `feel_params.json`、`motion.py:257` |
 | 跳跃缓冲 / jump buffer | 落地前 120ms 按跳，落地即起跳 | `feel_params.json`、`motion.request_jump` |
-| 命中停顿 / hitstop | 命中瞬间冻结 40–80ms | `feel_params.json`、`app.py:324-327` |
+| 命中停顿 / hitstop | 按判定分级冻结 40/70/100ms，满堂彩 120ms | `feel_params.json`、`combat.py:_hitstop_ms`、`app.py:_step` |
 | 槌花 / `hit_count` | 短时间内的命中计数，2s 无命中清零 | `combat.py:37`、`feel_params.json` |
 | 合拍连段 / `streak` | 连续 perfect/good 次数；off 清零 | `judgement.py:79-83` |
 | 鼓劲 / `DrumEnergy` | 疾行、命中、弹反积累的能量槽，满 100 | `energy.py`、`feel_params.json` |
@@ -73,7 +73,7 @@
 | `AudioEngine` / `NullAudioEngine` | 音频时钟/混音；无设备降级 | `audio.py:24/134` |
 | `Bank` | 程序化锣鼓样本与反馈音库 | `synth.py:114` |
 | `Level` / `Enemy` | 关卡几何/敌人列表；巡逻兵状态机 | `level.py:136/11` |
-| `Renderer` / `Camera` | 世界与 HUD 绘制；相机跟随 | `hud.py:60/48` |
+| `Renderer` / `Camera` | 世界与 HUD 绘制；死区 + 指数阻尼、前瞻、边界钳制、动态变焦、世界层震动 | `hud.py`、`data/camera.json` |
 | `Assets` | 贴图预加载、缩放/翻转/叠色缓存 | `assets.py:49` |
 
 ## 五、工程缩写

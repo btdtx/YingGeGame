@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import ctypes
 import os
+import random
 import sys
 import time
 from datetime import datetime
@@ -81,6 +82,7 @@ class Game:
         self.level_index = 0
         self.level_spec = DATA.levels[0] if DATA.levels else DATA.level
         self.level = Level(self.level_spec)
+        self.renderer.cam.set_bounds(self.level)
         self.music = MusicDirector(self.audio, self.bank)
         self.judgement = Judgement(self.music)
         self.energy = DrumEnergy()
@@ -226,6 +228,8 @@ class Game:
         self.player.level = self.level
         self.renderer.cam.script_x = None
         self.renderer.cam.clear_shake()
+        self.renderer.cam.zoom = self.renderer.cam.target_zoom = 1.0
+        self.renderer.cam.set_bounds(self.level)
 
     def _finish_run(self, cleared: bool) -> None:
         """结束当前一局并写入本地记录；重复调用只会落盘一次。"""
@@ -262,6 +266,8 @@ class Game:
             self._pending_boss_layer = None
             self._cinematic_lock = 0.0
             self.renderer.cam.script_x = None
+            self.renderer.cam.zoom = self.renderer.cam.target_zoom = 1.0
+            self.renderer.cam.set_bounds(self.level)
             self.runs += 1
             self._run_start = datetime.now()
             self._run_recorded = False
@@ -517,6 +523,20 @@ class Game:
         self.message_t = max(0.0, float(seconds))
         self.message_color = color
 
+    def _hit_feedback(self, hits, t: float) -> None:
+        """命中反馈：轻微击退 + 叠加震动 + 每次随机 ±10% 变速变调的打击音。"""
+        if not hits:
+            return
+        for target in hits:
+            if hasattr(target, "nudge"):
+                target.nudge(self.player.facing, 0.3)
+        cfg = DATA.camera["shake"]
+        self.renderer.cam.add_shake(float(cfg["hit_amp_px"]), float(cfg["hit_dur_s"]),
+                                    float(cfg["hit_rot_deg"]))
+        spread = float(DATA.camera["sfx"]["hit_pitch_range"])
+        rate = 1.0 + random.uniform(-spread, spread)
+        self.audio.schedule(t, self.bank.feedback["hit"], 0.8, rate=rate)
+
     def _consume_events(self, ev: dict) -> None:
         if not ev:
             return
@@ -532,8 +552,12 @@ class Game:
         if ev.get("reflect"):
             grade = ev["judge"].grade
             self._say({"perfect": "完美反弹！", "good": "火球反弹！", "off": "勉强拨开"}[grade], 0.9)
-        if ev.get("sfx") == "hit" and not ev.get("parry"):
-            self.audio.schedule(self.audio.audio_time(), self.bank.feedback["hit"], 0.8)
+        if ev.get("hits") and not ev.get("parry"):
+            self._hit_feedback(ev["hits"], self.audio.audio_time())
+        elif ev.get("sfx") == "hit" and not ev.get("parry"):
+            spread = float(DATA.camera["sfx"]["hit_pitch_range"])
+            self.audio.schedule(self.audio.audio_time(), self.bank.feedback["hit"], 0.8,
+                                rate=1.0 + random.uniform(-spread, spread))
         if ev.get("finisher"):
             self._say("满堂彩！", 1.5)
         if ev.get("hitstop_ms"):
@@ -582,7 +606,7 @@ class Game:
         if ev.get("judge") is not None:
             self.audio.schedule(t, self.bank.feedback[ev["judge"].grade], 0.9)
         if ev.get("hits"):
-            self.audio.schedule(t, self.bank.feedback["hit"], 0.8)
+            self._hit_feedback(ev["hits"], t)
         if ev.get("hitstop_ms"):
             self.hitstop_t = max(self.hitstop_t, float(ev["hitstop_ms"]) / 1000.0)
 
@@ -642,7 +666,7 @@ class Game:
                 stun_s = float(f_ev.get("hit_boss_stun_s", 0.0))
                 if stun_s > 0.0:
                     boss.stun(stun_s)
-                self.audio.schedule(t, self.bank.feedback["hit"], 0.9)
+                self._hit_feedback([boss], t)
             if f_ev.get("consumed"):
                 pass
         self.level.fireballs = [fb for fb in self.level.fireballs if fb.state != "dead"]
@@ -754,24 +778,38 @@ class Game:
             except Exception:              # pragma: no cover - 音频不可用时静默降级
                 pass
 
-    def _update_camera(self) -> None:
-        """镜头：默认跟随玩家；首领登场演出期间改由脚本接管。"""
+    def _update_camera(self, dt: float = 0.0) -> None:
+        """镜头：死区跟随；Boss 登场/战斗/处决按档位变焦，演出期间脚本接管焦点。"""
         cam = self.renderer.cam
         boss = self.level.boss
         ent = DATA.boss.get("entrance", {})
+        z = DATA.camera["zoom"]
+        cam.script_x = None
+        cam.target_zoom = float(z["normal"])
+
         if boss is not None and getattr(boss, "entrance_state", "idle") == "running":
             push = float(ent.get("push_s", 0.75))
             hold = float(ent.get("hold_s", 1.05))
             focus = boss.x - float(ent.get("focus_lead", 2.2))
             cam.script_x = focus if float(boss.entrance_t) < push + hold else self.player.x
-        else:
-            cam.script_x = None
-        cam.update(self.player, float(DATA.assist["camera_lookahead_ratio"]))
+            cam.target_zoom = float(z["boss_entrance"])
+        elif boss is not None and boss.dead:
+            # 处决：坠全过程 + 落地后短暂停留推近，再自动回常规焦距
+            after = float(z["execution_hold_after_land_s"])
+            limit = float(DATA.boss["death_fx"].get("fall_max_s", 2.2)) + after
+            if float(getattr(boss, "death_t", 0.0)) <= limit:
+                cam.script_x = boss.x
+                cam.target_zoom = float(z["boss_execution"])
+        elif boss is not None and self.level.boss_engaged:
+            cam.target_zoom = float(z["boss_combat"])
+
+        cam.update(self.player, dt, self.level)
 
     def _boss_landed(self, t: float) -> None:
         """首领坠地：全画面轻微震动 0.5 秒 + 地面尘土 + 闷响。"""
         fx = DATA.boss.get("death_fx", {})
-        self.renderer.cam.shake(float(fx.get("shake_px", 7.0)), float(fx.get("shake_s", 0.5)))
+        self.renderer.cam.shake(float(fx.get("shake_px", 7.0)), float(fx.get("shake_s", 0.5)),
+                                float(DATA.camera["shake"]["land_rot_deg"]))
         boss = self.level.boss
         if boss is not None:
             self.renderer.spawn_impact(boss.x, self.level.ground_top_at(boss.x))
@@ -796,19 +834,34 @@ class Game:
             else:
                 self.renderer.draw_menu(s, self.menu_index, list(MENU_ITEMS), self.menu_t)
             return
-        self._update_camera()
+        self._update_camera(dt)
         self.renderer.cam.tick(dt)
-        # 全画面震动：整帧先画进缓冲，再按偏移贴到屏幕（HUD 一起抖）
-        offset = self.renderer.cam.shake_offset()
+        # 世界层单独渲染到缓冲；震动/旋转只作用于这块缓冲，
+        # HUD、菜单与调试面板直接画到屏幕，永不跟随镜头抖动。
+        if self._shake_buf is None:
+            self._shake_buf = pygame.Surface((SCREEN_W, SCREEN_H))
+        world = self._shake_buf
         target = s
-        if offset is not None:
-            if self._shake_buf is None:
-                self._shake_buf = pygame.Surface((SCREEN_W, SCREEN_H))
-            target = self._shake_buf
         boss = self.level.boss
         ultimate = boss.ultimate_dim if boss is not None and not boss.dead else 0.0
-        self.renderer.draw_world(target, self.level, self.player, self.combat,
+        self.renderer.draw_world(world, self.level, self.player, self.combat,
                                  ultimate_dim=ultimate, debug=self.show_debug, dt=dt)
+        # 先贴世界，再画 HUD：两者分离，震动不会波及任何界面元素
+        offset = self.renderer.cam.shake_offset()
+        s.fill((16, 14, 18))
+        if offset is None:
+            s.blit(world, (0, 0))
+        else:
+            dx, dy, rot = offset
+            if abs(rot) < 0.01:
+                s.blit(world, (int(round(dx)), int(round(dy))))
+            else:
+                over = float(DATA.camera["shake"]["overscan"])
+                ww, hh = int(SCREEN_W * over), int(SCREEN_H * over)
+                tilted = pygame.transform.rotate(world, rot)
+                tilted = pygame.transform.smoothscale(tilted, (ww, hh))
+                s.blit(tilted, ((SCREEN_W - ww) // 2 + int(round(dx)),
+                                (SCREEN_H - hh) // 2 + int(round(dy))))
         status, status_color = self._status_line()
         self.renderer.draw_hud(target, self.player, self.energy, self.combat, self.elapsed, self.level,
                                streak=self.judgement.streak, status=status, status_color=status_color,
@@ -859,10 +912,6 @@ class Game:
 
         if self.show_debug:
             self.renderer.draw_debug_panel(target, self._debug_lines(t))
-
-        if offset is not None:
-            s.fill((16, 14, 18))
-            s.blit(target, offset)
 
     def _render_level_menu(self, s) -> None:
         """关卡选择：数据来自 levels.json，新增关卡自动出现在此列表。"""

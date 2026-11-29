@@ -19,7 +19,9 @@
     "coyote_ms": 100,
     "hurt_invincible_ms": 800,
     "hitstop_min_ms": 40,
-    "hitstop_max_ms": 80,
+    "hitstop_good_ms": 70,
+    "hitstop_max_ms": 100,
+    "hitstop_finisher_ms": 120,
     "camera_lookahead_ratio": 0.35,
     "cancel_window_pct": 40
   },

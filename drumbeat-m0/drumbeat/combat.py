@@ -21,6 +21,16 @@ def _durs(attack: dict) -> tuple[float, float | None, float]:
 GRADE_MULT = {"perfect": 1.5, "good": 1.3, "off": 1.0}
 
 
+def _hitstop_ms(grade: str | None) -> float:
+    """按判定档位分级停顿：完美 / 合拍 / 脱拍 = 100 / 70 / 40 ms。"""
+    a = DATA.assist
+    if grade == "perfect":
+        return float(a["hitstop_max_ms"])
+    if grade == "good":
+        return float(a.get("hitstop_good_ms", a["hitstop_max_ms"]))
+    return float(a["hitstop_min_ms"])
+
+
 class PlayerCombat:
     def __init__(self, judgement, energy) -> None:
         self.judgement = judgement
@@ -284,8 +294,7 @@ class PlayerCombat:
                 self.hit_count_t = 0.0
                 self.energy.add_hit(self.hit_count)
                 ev.setdefault("hits", []).append(e)
-                stop = float(DATA.assist["hitstop_max_ms"]) if self.grade == "perfect" else float(DATA.assist["hitstop_min_ms"])
-                ev["hitstop_ms"] = max(ev.get("hitstop_ms", 0.0), stop)
+                ev["hitstop_ms"] = max(ev.get("hitstop_ms", 0.0), _hitstop_ms(self.grade))
                 ev.setdefault("sfx", "hit")
 
     def _resolve_aoe(self, player, level, ev: dict) -> None:
@@ -324,6 +333,6 @@ class PlayerCombat:
         player.invincible_t = max(player.invincible_t, float(DATA.energy["finisher_invincible_ms"]) / 1000.0)
         ev["finisher"] = True
         ev["damage"] = dmg
-        ev["hitstop_ms"] = float(DATA.assist["hitstop_max_ms"])
+        ev["hitstop_ms"] = float(DATA.assist["hitstop_finisher_ms"])
         ev["sfx"] = "parry"
         return ev

@@ -92,6 +92,7 @@ class Boss:
         self.startup_s = 0.0                  # 当前招式到命中帧的秒数（供对击）
         self.stun_t = 0.0
         self.hit_flash_t = 0.0
+        self.white_flash_t = 0.0              # 命中瞬间纯白闪
         self.anim_t = 0.0
         self.frame = 0
         self.pattern_i = 0
@@ -252,6 +253,7 @@ class Boss:
         mult = float(core["multiplier_vulnerable"] if vulnerable else core["multiplier_guarded"])
         applied = float(amount) * mult
         self.hit_flash_t = 0.15
+        self.white_flash_t = 0.05
 
         ev: dict = {"boss_damage": applied, "guarded": not vulnerable, "grade": grade, "source": source}
 
@@ -430,6 +432,7 @@ class Boss:
             # 死亡：熄灯动画播放期间开始缓慢倾斜与下坠，触地瞬间旋转恰好完成
             self.death_t += dt
             self.hit_flash_t = max(0.0, self.hit_flash_t - dt)
+            self.white_flash_t = max(0.0, self.white_flash_t - dt)
             self._advance_death_anim(dt)
             if self.landed:
                 self._age_trail(dt)
@@ -442,6 +445,7 @@ class Boss:
             return ev
 
         self.hit_flash_t = max(0.0, self.hit_flash_t - dt)
+        self.white_flash_t = max(0.0, self.white_flash_t - dt)
         self._advance_dim(dt, ev)
         dist = abs(player.x - self.x)
         if dist <= self.sight:

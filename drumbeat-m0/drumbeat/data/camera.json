@@ -1,0 +1,30 @@
+{
+  "note": "镜头手感：死区内走位背景不动，出框后指数阻尼跟随；朝向前瞻 200px；Boss 演出按档位变焦。所有数值可调，代码不含硬编码镜头常量。",
+  "dead_zone_px": { "w": 360, "h": 200 },
+  "look_ahead_px": 200.0,
+  "follow_tau_s": 0.16,
+  "script_tau_s": 0.30,
+  "zoom_tau_s": 0.34,
+  "zoom": {
+    "normal": 1.0,
+    "boss_entrance": 1.3,
+    "boss_combat": 0.88,
+    "boss_execution": 1.45,
+    "execution_hold_after_land_s": 0.9
+  },
+  "shake": {
+    "hit_amp_px": 5.0,
+    "hit_dur_s": 0.16,
+    "hit_rot_deg": 0.35,
+    "land_rot_deg": 0.6,
+    "max_amp_px": 22.0,
+    "max_rot_deg": 1.1,
+    "freq_x": 31.0,
+    "freq_y": 23.0,
+    "freq_rot": 17.0,
+    "overscan": 1.06
+  },
+  "sfx": {
+    "hit_pitch_range": 0.1
+  }
+}

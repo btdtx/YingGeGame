@@ -303,6 +303,13 @@ python tools/preview.py preview_out 14
 
 会在 `preview_out/` 下按时间点输出 `t000.0.png`（同场景另有 `_debug` / `_feel` 面板版本），以及结算时的 `state_cleared.png`。
 
+镜头与打击感专项：
+
+```bash
+python tools/camera_feel_test.py    # 死区 / 前瞻 / 边界 / 变焦 / 震动归零 / HUD 隔离 / 变调
+python tools/camera_preview.py      # 出 7 张定点截图到 camera_preview_out/
+```
+
 ### 2. 美术接入现状（M1）
 
 - **视差层顺序**：天空渐变（取色自 `天空.png`）→ 云层 `云朵_2` → 中景 `level_map`（祠堂街景，仅去天空）→ 砖地 `ground_tile` → 角色 / 敌人 → 前景灯笼 `前景层_1`
@@ -310,3 +317,11 @@ python tools/preview.py preview_out 14
 - **渲染尺度**：`PIXELS_PER_UNIT = 80`，角色屏幕高约 149px
 - 层配置集中在 [hud.py](file:///d:/AI_APP/TRAE_WORK_data_YingGe/drumbeat-m0/drumbeat/hud.py) 顶部的 `PARALLAX_LAYERS` / `FOREGROUND_LAYER`（视差系数、缩放、锚点、平铺间距），改这几个数即可微调构图
 - **T4-2 现状**：技术实现已具备（far 层保留整幅画布、不裁剪），但视觉验收未通过（不接受场景切换），已回退并保留中景；远景层待重做/另案
+- **想自己做视差层**：见 [视差背景提示词指南](file:///d:/AI_APP/TRAE_WORK_data_YingGe/docs/视差背景提示词指南.md)，含每层可复制的提示词、负面词与接入步骤
+
+### 3. 镜头与打击感
+
+- **镜头**：死区 360×200px（框内走位背景不动），出框后指数阻尼跟随；按朝向提前偏移 200px；相机按地形边界钳制，贴墙不露黑底
+- **动态变焦**：常态 1.0x → Boss 登场 1.3x → 战斗 0.88x → 处决 1.45x → 落地后自动回 1.0x，全部在 `data/camera.json` 可调
+- **震动**：命中叠加、平方衰减 + 微旋转，结束后归零回正；只作用于世界缓冲，HUD 与面板固定不抖
+- **打击反馈**：完美/合拍/脱拍停顿 100/70/40ms（满堂彩 120ms），受击瞬间整帧纯白闪 + 轻微击退，命中音每次随机 ±10% 变速变调

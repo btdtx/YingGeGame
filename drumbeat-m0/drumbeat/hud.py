@@ -13,7 +13,7 @@ import pygame
 from .assets import BOSS_ANCHOR, FACING_DIRECT_STATES, Assets
 from .boss_art import (BOSS_RENDER_SCALE, alpha_mask, effective_rotation,
                        light_bands, rotated_anchor_px)
-from .config import DATA, PIXELS_PER_UNIT, SCREEN_H, SCREEN_W
+from .config import DATA, PIXELS_PER_UNIT as BASE_PPU, SCREEN_H, SCREEN_W
 
 # 英歌脸谱配色：红 / 黑 / 白 / 金
 RED = (200, 16, 46)
@@ -173,56 +173,134 @@ class BarFx:
 
 
 class Camera:
+    """镜头：死区跟随 + 指数阻尼 + 朝向前瞻 + 边界钳制 + 动态变焦。
+
+    世界坐标 → 屏幕坐标只经由 `to_screen()` / `ppu`，因此变焦时地形、角色、
+    火球与视差层一起缩放；HUD 走另一套屏幕坐标，完全不随镜头变化。
+    """
+
     def __init__(self) -> None:
         self.x = 0.0
+        self.zoom = 1.0
+        self.target_zoom = 1.0
+        self.world_min_x = -4.0
+        self.world_max_x = 64.0
         self.shake_t = 0.0          # 剩余震动时长
         self.shake_dur = 0.0        # 本次震动的总时长
         self.shake_amp = 0.0        # 震动幅度（像素）
+        self.shake_rot = 0.0        # 微旋转幅度（度）
         self.shake_clock = 0.0      # 震动计时（决定抖动相位）
-        self.script_x: float | None = None   # 脚本镜头位置（登场演出用；None = 跟随玩家）
+        self.script_x: float | None = None   # 脚本镜头位置（演出用；None = 跟随玩家）
 
-    def update(self, player, ratio: float) -> None:
-        if self.script_x is not None:
-            # 演出镜头：单独用较缓的跟随系数，推移更稳
-            self.x += (self.script_x - self.x) * 0.05
+    @property
+    def ppu(self) -> float:
+        """当前每世界单位对应的屏幕像素数（变焦后的有效值）。"""
+        return BASE_PPU * self.zoom
+
+    def set_bounds(self, level) -> None:
+        """用关卡实心地形范围锁定镜头，避免贴墙走时露出地图外的黑底。"""
+        solids = list(getattr(level, "ground_rects", ()) or ())
+        if not solids:
             return
-        target = player.x + player.vx * ratio
-        self.x += (target - self.x) * 0.12
+        self.world_min_x = min(float(s.x) for s in solids)
+        self.world_max_x = max(float(s.x + s.w) for s in solids)
+
+    def _clamp_x(self, x: float) -> float:
+        half = SCREEN_W / (2.0 * max(1e-3, self.ppu))
+        lo = self.world_min_x + half
+        hi = self.world_max_x - half
+        if hi <= lo:                       # 地图比视野还窄：居中显示
+            return (self.world_min_x + self.world_max_x) * 0.5
+        return max(lo, min(hi, x))
+
+    def update(self, player, dt: float = 0.0, level=None) -> None:
+        """推进一步。第二参兼容旧调用（旧版传 lookahead ratio，0 时静止）。"""
+        cfg = DATA.camera
+        dt = max(0.0, min(0.1, float(dt)))
+        tau_z = max(1e-3, float(cfg["zoom_tau_s"]))
+        self.zoom += (self.target_zoom - self.zoom) * (1.0 - math.exp(-dt / tau_z))
+        if level is not None:
+            self.set_bounds(level)
+        self.x = self._clamp_x(self.x)
+        if dt <= 0.0:
+            return
+
+        if self.script_x is not None:
+            target = float(self.script_x)
+            tau = max(1e-3, float(cfg["script_tau_s"]))
+        else:
+            s = self.ppu
+            dead_w = float(cfg["dead_zone_px"]["w"])
+            look = float(cfg["look_ahead_px"]) * (1.0 if player.facing >= 0 else -1.0)
+            # 镜头中心提前到角色前方 → 角色落在画面中心「后方」，前方留出视野
+            center = SCREEN_W / 2.0 - look
+            sx = (float(player.x) - self.x) * s + SCREEN_W / 2.0
+            left, right = center - dead_w / 2.0, center + dead_w / 2.0
+            target = self.x                        # 在死区内：背景不动
+            if sx > right:
+                target = float(player.x) - (right - SCREEN_W / 2.0) / s
+            elif sx < left:
+                target = float(player.x) - (left - SCREEN_W / 2.0) / s
+            tau = max(1e-3, float(cfg["follow_tau_s"]))
+
+        target = self._clamp_x(target)
+        self.x += (target - self.x) * (1.0 - math.exp(-dt / tau))
+        self.x = self._clamp_x(self.x)
 
     def to_screen(self, wx: float, wy: float) -> tuple[int, int]:
-        return int((wx - self.x) * PIXELS_PER_UNIT + SCREEN_W / 2), int(GROUND_SCREEN_Y - wy * PIXELS_PER_UNIT)
+        s = self.ppu
+        return int((wx - self.x) * s + SCREEN_W / 2), int(GROUND_SCREEN_Y - wy * s)
 
     # ------------------------------------------------------------------ 震动
-    def shake(self, amp_px: float, dur_s: float) -> None:
-        """触发全画面震动（首领坠地等重击）。取较强的触发值，不叠加衰减。"""
+    def shake(self, amp_px: float, dur_s: float, rot_deg: float = 0.0) -> None:
+        """强触发（首领坠地）：取较强值，不叠加，避免连续触发无限放大。"""
         self.shake_amp = max(self.shake_amp, float(amp_px))
+        self.shake_rot = max(self.shake_rot, abs(float(rot_deg)))
+        self.shake_dur = max(self.shake_dur, float(dur_s))
+        self.shake_t = max(self.shake_t, float(dur_s))
+        self.shake_clock = 0.0
+
+    def add_shake(self, amp_px: float, dur_s: float, rot_deg: float = 0.0) -> None:
+        """命中叠加：连续命中时震动值累加（有上限），让连段更有冲击。"""
+        cfg = DATA.camera["shake"]
+        self.shake_amp = min(float(cfg["max_amp_px"]),
+                             self.shake_amp + float(amp_px))
+        self.shake_rot = min(float(cfg["max_rot_deg"]),
+                             self.shake_rot + abs(float(rot_deg)))
         self.shake_dur = max(self.shake_dur, float(dur_s))
         self.shake_t = max(self.shake_t, float(dur_s))
         self.shake_clock = 0.0
 
     def clear_shake(self) -> None:
-        """立即停止震动（重开局时调用）。"""
+        """立即停止震动并归零回正（重开局、震动结束时调用）。"""
         self.shake_t = 0.0
         self.shake_dur = 0.0
         self.shake_amp = 0.0
+        self.shake_rot = 0.0
         self.shake_clock = 0.0
 
     def tick(self, dt: float) -> None:
-        """推进震动计时。"""
-        if self.shake_t > 0.0:
-            self.shake_t = max(0.0, self.shake_t - float(dt))
-            self.shake_clock += float(dt)
+        """推进震动计时；结束后清零，保证画面回到原始角度与位置。"""
+        if self.shake_t <= 0.0:
+            return
+        self.shake_t = max(0.0, self.shake_t - float(dt))
+        self.shake_clock += float(dt)
+        if self.shake_t <= 0.0:
+            self.clear_shake()
 
-    def shake_offset(self) -> tuple[int, int] | None:
-        """当前震动偏移；未震动时返回 None（此时可直接画到屏幕）。"""
+    def shake_offset(self) -> tuple[float, float, float] | None:
+        """当前 (dx, dy, 旋转角度°)；未震动返回 None，渲染层直接走原样。"""
         if self.shake_t <= 0.0 or self.shake_amp <= 0.0:
             return None
+        cfg = DATA.camera["shake"]
         k = self.shake_t / max(1e-6, self.shake_dur)
-        amp = self.shake_amp * k * k               # 平方衰减：起手最猛，迅速收住
+        k2 = k * k                         # 平方衰减：起手最猛，迅速收住
+        amp = self.shake_amp * k2
         t = self.shake_clock
-        dx = amp * math.sin(t * 2.0 * math.pi * 31.0)
-        dy = amp * 0.55 * math.sin(t * 2.0 * math.pi * 23.0 + 1.2)
-        return (int(round(dx)), int(round(dy)))
+        dx = amp * math.sin(t * 2.0 * math.pi * float(cfg["freq_x"]))
+        dy = amp * 0.55 * math.sin(t * 2.0 * math.pi * float(cfg["freq_y"]) + 1.2)
+        rot = self.shake_rot * k2 * math.sin(t * 2.0 * math.pi * float(cfg["freq_rot"]) + 0.7)
+        return (dx, dy, rot)
 
 
 class Renderer:
@@ -234,6 +312,7 @@ class Renderer:
         self.cam = Camera()
         self.assets = Assets()
         self._sky: pygame.Surface | None = None
+        self._sky_key: float | None = None
         self._layers: dict[str, tuple | None] = {}
         self._anim_dist = 0.0
         self._last_px = 0.0
@@ -376,7 +455,8 @@ class Renderer:
         第二层优化：消除天空与背景的割裂。渐变底端不再取素材最底部的粉紫色，
         而是在中景（mid）顶部之前过渡到中景顶部色，使天空与背景在交接处颜色连续。
         """
-        if self._sky is not None:
+        sky_key = round(self.cam.zoom / 0.05) * 0.05
+        if self._sky is not None and getattr(self, "_sky_key", None) == sky_key:
             return self._sky
         h = int(GROUND_SCREEN_Y) + 4
         s = pygame.Surface((SCREEN_W, h))
@@ -404,6 +484,7 @@ class Renderer:
                 col = horizon
             pygame.draw.line(s, col, (0, y), (SCREEN_W, y))
         self._sky = s
+        self._sky_key = sky_key
         return s
 
     def _mid_top_y(self) -> int:
@@ -412,10 +493,10 @@ class Renderer:
         if mid is None:
             return int(GROUND_SCREEN_Y * 0.3)
         box = mid.get_bounding_rect(1)
-        scale = 1.15
+        scale = 1.15 * self.cam.zoom
         param = 0.35
         tile_h = int(box.height * scale)
-        return int(GROUND_SCREEN_Y - tile_h + param * PIXELS_PER_UNIT)
+        return int(GROUND_SCREEN_Y - tile_h + param * self.cam.ppu)
 
     def _horizon_color(self) -> tuple[int, int, int]:
         """取中景（mid）顶部「最亮的一带」颜色，作为天空与背景的衔接色。
@@ -463,8 +544,15 @@ class Renderer:
 
         第七参 fog 为雾强度：>0 时对贴图叠加雾色（大气透视）。
         """
-        if key in self._layers:
-            return self._layers[key]
+        # 视差瓦片按 0.05 档量化：变焦过渡不会每帧新建大表面，
+        # 档位变化时清掉旧档缓存，避免长期切换累积占用显存。
+        zq = round(self.cam.zoom / 0.05) * 0.05
+        if getattr(self, "_layer_zoom", None) != zq:
+            self._layers.clear()
+            self._layer_zoom = zq
+        cache_key = f"{key}@{zq:.2f}"
+        if cache_key in self._layers:
+            return self._layers[cache_key]
         rec = None
         src = self.assets.env(key)
         if src is not None:
@@ -476,16 +564,18 @@ class Renderer:
                 box = src.get_bounding_rect(1)
                 crop = src.subsurface(box) if box.width > 0 and box.height > 0 else None
             if crop is not None and box.width > 0 and box.height > 0:
-                tile = self.assets.scaled(crop, int(crop.get_width() * scale), int(crop.get_height() * scale))
+                zs = scale * zq
+                tile = self.assets.scaled(crop, max(1, int(crop.get_width() * zs)),
+                                          max(1, int(crop.get_height() * zs)))
                 if fog > 0.0:
                     tile = self.assets.fogged(tile, FOG_COLOR, fog)
                 if mode == "top":
                     y = int(param * SCREEN_H)
                 else:
-                    y = int(GROUND_SCREEN_Y - tile.get_height() + param * PIXELS_PER_UNIT)
-                step = int(spacing) if spacing else tile.get_width()
+                    y = int(GROUND_SCREEN_Y - tile.get_height() + param * self.cam.ppu)
+                step = int(float(spacing) * zq) if spacing else tile.get_width()
                 rec = (tile, y, factor, max(1, step))
-        self._layers[key] = rec
+        self._layers[cache_key] = rec
         return rec
 
     def _blit_layer(self, surf: pygame.Surface, rec) -> None:
@@ -500,7 +590,7 @@ class Renderer:
         if tile.get_width() < 1:
             return
         flip = self.assets.flipped(tile)
-        off = self.cam.x * PIXELS_PER_UNIT * factor      # 该层对应的世界坐标偏移
+        off = self.cam.x * self.cam.ppu * factor      # 该层对应的世界坐标偏移
         x = int((-off) % step) - step
         while x < SCREEN_W:
             k = math.floor((off + x) / step)
@@ -511,8 +601,8 @@ class Renderer:
         tile = self.assets.env("ground")
         for r in rects:
             x, y = self.cam.to_screen(r.x, r.y + r.h)
-            w = int(r.w * PIXELS_PER_UNIT)
-            h = int(r.h * PIXELS_PER_UNIT)
+            w = int(r.w * self.cam.ppu)
+            h = int(r.h * self.cam.ppu)
             if w <= 0 or h <= 0:
                 continue
             if tile is None:
@@ -532,8 +622,8 @@ class Renderer:
 
     def _rect(self, surf, wx, wy, ww, wh, fill, edge) -> None:
         x, y = self.cam.to_screen(wx, wy + wh)
-        pygame.draw.rect(surf, fill, pygame.Rect(x, y, int(ww * PIXELS_PER_UNIT), int(wh * PIXELS_PER_UNIT)))
-        pygame.draw.rect(surf, edge, pygame.Rect(x, y, int(ww * PIXELS_PER_UNIT), int(wh * PIXELS_PER_UNIT)), 2)
+        pygame.draw.rect(surf, fill, pygame.Rect(x, y, int(ww * self.cam.ppu), int(wh * self.cam.ppu)))
+        pygame.draw.rect(surf, edge, pygame.Rect(x, y, int(ww * self.cam.ppu), int(wh * self.cam.ppu)), 2)
 
     def _draw_spikes(self, surf, r, level) -> None:
         """普通地刺整图上下位移做伸缩：extend=0 藏入地下，1 完全伸出。
@@ -543,7 +633,7 @@ class Renderer:
         """
         spr = self.assets.trap("spike", 0)
         x, ground = self.cam.to_screen(r.x, r.y)
-        w = max(4, int(round(r.w * PIXELS_PER_UNIT)))
+        w = max(4, int(round(r.w * self.cam.ppu)))
         h = max(4, int(round(spr.get_height() * w / max(1, spr.get_width())))) if spr else 0
         if spr is None:
             # 缺图回退：三角形随伸出高度变化
@@ -576,7 +666,7 @@ class Renderer:
             if spr is None:
                 continue
             x, ground = self.cam.to_screen(b.rect.x, b.rect.y)
-            w = max(4, int(round(b.rect.w * PIXELS_PER_UNIT)))
+            w = max(4, int(round(b.rect.w * self.cam.ppu)))
             h = max(4, int(round(spr.get_height() * w / max(1, spr.get_width()))))
             img = self.assets.scaled(spr, w, h)
             rect = img.get_rect(midbottom=(x + w // 2, ground))
@@ -595,8 +685,8 @@ class Renderer:
             self._rect(surf, r.x, r.y, r.w, r.h, (120, 44, 40), (190, 70, 60))
             return
         x, bottom = self.cam.to_screen(r.x, r.y)
-        w = max(4, int(round(r.w * PIXELS_PER_UNIT)))
-        h = max(4, int(round(r.h * PIXELS_PER_UNIT)))
+        w = max(4, int(round(r.w * self.cam.ppu)))
+        h = max(4, int(round(r.h * self.cam.ppu)))
         tile_h = max(6, int(round(spr.get_height() * w / max(1, spr.get_width()))))
         y = bottom - h
         while y < bottom:
@@ -614,6 +704,9 @@ class Renderer:
         img = spr
         if yscale != 1.0:
             img = self.assets.scaled(img, img.get_width(), int(img.get_height() * yscale))
+        if abs(self.cam.zoom - 1.0) > 1e-3:
+            img = self.assets.scaled(img, max(1, int(img.get_width() * self.cam.zoom)),
+                                     max(1, int(img.get_height() * self.cam.zoom)))
         if facing < 0:
             img = self.assets.flipped(img)
         if tint is not None:
@@ -657,10 +750,10 @@ class Renderer:
         f = 1 if player.facing > 0 else -1
         spr = self.assets.player("run", 0)
         if spr is None:
-            w = int(player.WIDTH * PIXELS_PER_UNIT)
-            h = int(player.STAND_H * PIXELS_PER_UNIT)
+            w = int(player.WIDTH * self.cam.ppu)
+            h = int(player.STAND_H * self.cam.ppu)
         for i in range(1, 5):
-            back = i * int(0.28 * PIXELS_PER_UNIT)        # 身后每 11px 一段
+            back = i * int(0.28 * self.cam.ppu)        # 身后每 11px 一段
             tx = x - f * back
             alpha = int(150 * (1.0 - i / 5.0) * (1.0 - 0.35 * prog))
             if alpha <= 0:
@@ -699,12 +792,12 @@ class Renderer:
             box = combat.hitbox(player)
             bx, by = self.cam.to_screen(box.x, box.y + box.h)
             color = GOLD if combat.phase == "active" else DIM
-            pygame.draw.rect(surf, color, pygame.Rect(bx, by, int(box.w * PIXELS_PER_UNIT), int(box.h * PIXELS_PER_UNIT)), 2)
+            pygame.draw.rect(surf, color, pygame.Rect(bx, by, int(box.w * self.cam.ppu), int(box.h * self.cam.ppu)), 2)
 
     def _draw_player_fallback(self, surf: pygame.Surface, player) -> None:
         x, y = self.cam.to_screen(player.x, player.y + player.height)
-        w = int(player.WIDTH * PIXELS_PER_UNIT)
-        h = int(player.height * PIXELS_PER_UNIT)
+        w = int(player.WIDTH * self.cam.ppu)
+        h = int(player.height * self.cam.ppu)
         body = WHITE
         if player.invincible:
             body = (255, 230, 160) if int(player.invincible_t * 20) % 2 == 0 else WHITE
@@ -727,12 +820,13 @@ class Renderer:
         """
         x, anchor_y = self.cam.to_screen(boss.x, boss.y)
         entrance = getattr(boss, "entrance_state", "idle") == "running"
-        scale = BOSS_RENDER_SCALE            # 512px 源 → 约 317px 显示
+        scale = BOSS_RENDER_SCALE * self.cam.zoom   # 512px 源 → 约 317px 显示（随镜头变焦）
         rot = float(getattr(boss, "death_rot_deg", 0.0)) if boss.dead else 0.0
         if boss.dead:
             self._draw_boss_trail(surf, boss)
         spr = self.assets.boss(boss.anim_name, boss.frame)
-        tint = (150, 20, 20) if boss.hit_flash_t > 0 else None
+        tint = (255, 255, 255) if boss.white_flash_t > 0 else (
+            (150, 20, 20) if boss.hit_flash_t > 0 else None)
         drawn = False
         if spr is not None:
             base = self.assets.scaled(spr, int(spr.get_width() * scale), int(spr.get_height() * scale))
@@ -783,7 +877,7 @@ class Renderer:
 
         # 灯笼主体血条（阶段分段）+ 上方白色护盾条
         bw = 220
-        by = anchor_y - int(2.9 * PIXELS_PER_UNIT)
+        by = anchor_y - int(2.9 * self.cam.ppu)
         if boss.max_shield > 0.0 and not boss.shield_broken:
             sy = by - 12
             pygame.draw.rect(surf, (70, 70, 78), pygame.Rect(x - bw // 2, sy, bw, 6))
@@ -929,7 +1023,7 @@ class Renderer:
 
     def _draw_boss_fallback(self, surf, boss, x: int, y: int) -> None:
         """缺图回退：红色圆灯 + 金环，保证功能可验收。"""
-        r = int(1.0 * PIXELS_PER_UNIT)
+        r = int(1.0 * self.cam.ppu)
         col = (90, 18, 24) if boss.dead else ((220, 40, 50) if boss.hit_flash_t <= 0 else (255, 120, 120))
         pygame.draw.circle(surf, col, (x, y - r), r)
         pygame.draw.circle(surf, GOLD, (x, y - r), r, 3)
@@ -941,7 +1035,7 @@ class Renderer:
         # 素材亮头（顶部）朝 +x，按弹道角旋转，使「中心→顶部」连线指向目标。
         spr = self.assets.boss_fireball_tight(fb.frame)
         if spr is not None and spr.get_width() > 0 and spr.get_height() > 0:
-            visible = max(1, int(fb.render_px))
+            visible = max(1, int(fb.render_px * self.cam.zoom))
             scale = visible / max(spr.get_width(), spr.get_height())
             w = max(1, int(round(spr.get_width() * scale)))
             h = max(1, int(round(spr.get_height() * scale)))
@@ -956,7 +1050,7 @@ class Renderer:
             return
         # 缺图回退
         col = (90, 200, 210) if fb.owner == "player" else ORANGE
-        base_r = max(6, int(fb.radius * PIXELS_PER_UNIT))
+        base_r = max(6, int(fb.radius * self.cam.ppu))
         radius = base_r if fb.state != "dying" else max(2, int(base_r * max(0.0, 1.0 - fb.die_t / 0.08)))
         pygame.draw.circle(surf, col, (x, y), radius)
         pygame.draw.circle(surf, GOLD, (x, y), max(2, radius // 2))
@@ -971,11 +1065,12 @@ class Renderer:
 
         state = {"patrol": "walk", "chase": "walk", "startup": "attack1", "active": "attack2",
                  "recovery": "attack1", "stun": "block", "launched": "attack2"}.get(e.state)
-        tint = (140, 20, 20) if e.hit_flash_t > 0 else None
+        tint = (255, 255, 255) if e.white_flash_t > 0 else (
+            (140, 20, 20) if e.hit_flash_t > 0 else None)
         if not self._blit_actor(surf, self.assets.enemy(state) if state else None, x, y, e.facing, 1.0, tint):
             self._draw_enemy_fallback(surf, e)
 
-        w = int(e.w * PIXELS_PER_UNIT)
+        w = int(e.w * self.cam.ppu)
         # 血条
         bw = w + 12
         pygame.draw.rect(surf, (60, 20, 20), pygame.Rect(x - bw // 2, y - 160, bw, 5))
@@ -988,13 +1083,14 @@ class Renderer:
         elif e.state == "active":
             hb = e.attack_hitbox()
             hx, hy = self.cam.to_screen(hb.x, hb.y + hb.h)
-            pygame.draw.rect(surf, ORANGE, pygame.Rect(hx, hy, int(hb.w * PIXELS_PER_UNIT), int(hb.h * PIXELS_PER_UNIT)), 2)
+            pygame.draw.rect(surf, ORANGE, pygame.Rect(hx, hy, int(hb.w * self.cam.ppu), int(hb.h * self.cam.ppu)), 2)
 
     def _draw_enemy_fallback(self, surf: pygame.Surface, e) -> None:
         x, y = self.cam.to_screen(e.x, e.y + e.h)
-        w = int(e.w * PIXELS_PER_UNIT)
-        h = int(e.h * PIXELS_PER_UNIT)
-        col = (200, 60, 60) if e.hit_flash_t > 0 else (168, 168, 172)
+        w = int(e.w * self.cam.ppu)
+        h = int(e.h * self.cam.ppu)
+        col = (255, 255, 255) if e.white_flash_t > 0 else (
+            (200, 60, 60) if e.hit_flash_t > 0 else (168, 168, 172))
         if e.state == "stun":
             col = (120, 120, 200)
         pygame.draw.rect(surf, col, pygame.Rect(x - w // 2, y, w, h), border_radius=4)

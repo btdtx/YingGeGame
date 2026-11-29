@@ -118,13 +118,28 @@ class AudioEngine:
         return int(round(t * self.sr)) + int(round(self.output_latency * self.sr))
 
     # ------------------------------------------------------------------ 调度
-    def schedule(self, t: float, data: np.ndarray, gain: float = 1.0) -> None:
-        """在音频时间 t 处触发一个样本。"""
+    @staticmethod
+    def _resample(data: np.ndarray, rate: float) -> np.ndarray:
+        """线性插值重采样：rate>1 变短变高，rate<1 变长变低。"""
+        if abs(float(rate) - 1.0) < 1e-3 or len(data) < 2:
+            return np.asarray(data, dtype=np.float32)
+        n = max(1, int(round(len(data) / float(rate))))
+        idx = np.arange(n, dtype=np.float32) * float(rate)
+        i0 = np.floor(idx).astype(np.int64)
+        i1 = np.minimum(i0 + 1, len(data) - 1)
+        frac = (idx - i0).astype(np.float32)
+        src = np.asarray(data, dtype=np.float32)
+        return (src[i0] * (1.0 - frac) + src[i1] * frac).astype(np.float32)
+
+    def schedule(self, t: float, data: np.ndarray, gain: float = 1.0,
+                 rate: float = 1.0) -> None:
+        """在音频时间 t 处触发一个样本；rate 做变速变调（命中音效每次随机）。"""
         if data is None:
             return
         f = self._frame_for(t)
+        voice = self._resample(data, rate) * gain
         with self._lock:
-            self._voices.append([f, (data * gain).astype(np.float32)])
+            self._voices.append([f, voice.astype(np.float32)])
 
     def pending_voices(self) -> int:
         with self._lock:
@@ -150,5 +165,6 @@ class NullAudioEngine(AudioEngine):
     def audio_time(self) -> float:
         return time.perf_counter() - self._t0
 
-    def schedule(self, t: float, data: np.ndarray, gain: float = 1.0) -> None:
+    def schedule(self, t: float, data: np.ndarray, gain: float = 1.0,
+                 rate: float = 1.0) -> None:
         return None

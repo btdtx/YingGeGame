@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import math
+
 from .boss import Boss
 from .config import DATA, FRAME_MS
 from .fireball import Fireball
@@ -109,6 +111,8 @@ class Enemy:
         self.t = 0.0
         self.stun_t = 0.0
         self.hit_flash_t = 0.0
+        self.white_flash_t = 0.0    # 命中那一帧的纯白闪（比暗红残影短）
+        self.knock_vx = 0.0         # 轻微击退速度，指数衰减
         self.dead = False
         self.death_t = 0.0          # 阵亡后经过的时间，用于播放倒地动画
         self.attack_cooldown = 0.6
@@ -152,6 +156,12 @@ class Enemy:
             return self._step_launch(dt, ev)
 
         self.hit_flash_t = max(0.0, self.hit_flash_t - dt)
+        self.white_flash_t = max(0.0, self.white_flash_t - dt)
+        if abs(self.knock_vx) > 0.01:
+            self.x += self.knock_vx * dt
+            self.knock_vx *= math.exp(-dt / 0.09)
+        else:
+            self.knock_vx = 0.0
         self._cd = max(0.0, self._cd - dt)
 
         if self.stun_t > 0.0:
@@ -288,6 +298,7 @@ class Enemy:
         self.x += self.launch_vx * dt
         self.y += self.launch_vy * dt
         self.hit_flash_t = max(0.0, self.hit_flash_t - dt)
+        self.white_flash_t = max(0.0, self.white_flash_t - dt)
 
         floor = self.launch_floor
         if self.y <= floor:
@@ -308,11 +319,18 @@ class Enemy:
         # grade/source 为 Boss 破灯结算保留；巡逻兵忽略，保持接口一致
         self.hp -= amount
         self.hit_flash_t = 0.15
+        self.white_flash_t = 0.05
         if self.hp <= 0.0:
             self.hp = 0.0
             self.death_t = 0.0
             self.dead = True
             self.state = "dead"
+
+    def nudge(self, direction: float, units: float = 0.3) -> None:
+        """轻微击退：给一个指数衰减的水平速度，不打断当前招式状态。"""
+        if self.dead or self.launched:
+            return
+        self.knock_vx = (1.0 if direction >= 0 else -1.0) * float(units) / 0.09
 
     def stun(self, seconds: float) -> None:
         self.stun_t = seconds

@@ -106,3 +106,5 @@
 3. 若涉及新状态，还需在 `hud.py` 的状态选择逻辑中消费该键（当前未读，见 U-06）。
 4. 运行 `python tools/smoke_test.py` 确认 `SMOKE: PASS`，再用 `python tools/preview.py preview_out 14` 出图验收。
 5. 发布前重新执行 `build.ps1`，确认 `dist/踏鼓M0.exe` 内含新资源。
+
+新增视差背景层的提示词、透明底与无缝平铺要点，见 `docs/视差背景提示词指南.md`（含每层可复制模板与 `PARALLAX_LAYERS` 接入步骤）。

@@ -47,6 +47,7 @@ class Data:
         self.beat = _load("beat_tables.json")
         self.frame = _load("frame_data.json")
         self.feel = _load("feel_params.json")
+        self.camera = _load("camera.json")
         # 关卡索引：levels.json 只登记 id / 名称 / 数据文件，新增关卡无需改代码。
         self.level_index = _load("levels.json")
         self.levels: list[dict] = []
