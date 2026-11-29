@@ -57,6 +57,7 @@
 | U-06 | `hud._player_state` 当前：攻击用 `charge.png`；站立用 11.25 的 `idle`/`idle_l` 4 帧循环；跑动与滑行按 facing 取 `run`/`run_l`（各 24 帧、位移驱动，滑行另加 0.55 纵向缩放）；下蹲用 `crouch`/`crouch_l`；敌人 `stun` 用 `block`、死亡用 `defeat_0..2`；无逐招式帧动画。[确认] |
 | U-07 | `PARALLAX_LAYERS` 当前为 `far`（远景层_1，锁定焦距、带雾）+ `cloud1` + `mid`；`FOREGROUND_LAYER` 仅 `fore`；`cloud2`、`fore_2..4`、`far2..4` 仍未使用；`win/win_alt/lose` 未被 HUD 使用；`pixels_per_unit`、`break_wall`、`frame_data.parry` 未被逻辑/表现层消费。[确认] |
 | U-08 | U-01 为批次 1–4 历史结论：第一关最终首领「灯笼魇」现已实现（`boss.py`/`fireball.py`/`boss_lantern.json`/36 帧素材），含三阶段、破灯、火球反弹、落地销毁、擦弹/受击鼓劲与两层暗化，详见 `BOSS_SYSTEM.md`。剩余未知：Boss 结算未用 `win/lose.png`、无独立 Boss 音乐、无破灯教学关。[确认/部分待办] |
+| U-09 | 关卡 v2（`level_m1.json`）已落地：3 zone、2 道 walk 门、1 部木梯、2 层 one_way。`zones[].bg`（视差系数覆写）与 `zones[].music`（换板参考）已被解析但**尚未被渲染/音乐消费**；垂直镜头未实现，可站立高度上限约 3.4 单位（再高会顶到 HUD 安全区）。[确认/待办] |
 
 ## 三、风险清单
 
@@ -64,7 +65,7 @@
 2. **素材流程不可复现**：`art-source/picture → assets` 的脚本未入库，只有 `manifest.json` 记录参数；`build_assets.py` 尚未实现。[确认]
 3. **素材缩放不一致**：玩家跑动已统一到 176×176 画布、角色高 149 px（`make_run_frames.py` 按 `TARGET_HEIGHT` 归一），但 `charge/jump/death/待机` 等仍沿用各自缩放比例（`charge` 约 131px），切换状态时角色高度会轻微跳变。[确认]
 4. **配置字段漂移**：`crossfade_ms`、`min_speed/max_speed`、`cancel_window_f`、`cancel_window_pct`、`break_wall` 等字段存在于 JSON 但未被代码读取，调参可能“改了没效果”。[确认]
-5. **单关卡硬编码**：`config.Data` 固定加载 `level_segment.json`，`Level` 不支持按 id 加载；新增 L2/L3 必须改代码。[确认]
+5. **关卡 schema 双版本共存**：`level_segment.json` 仍为 v1（无 zones），`level_m1.json` 为 v2；`Level` 内所有分区逻辑都要保留「无 zones 时退化为单区」的兼容分支，改动时不能只测 M1-1。[确认]
 6. **表现层状态映射硬编码**：攻击动作都显示 `charge.png`，站立/跑动/下蹲各自映射到固定素材键（现站立已有独立 4 帧、跑动已有左右各 24 帧），敌人受击为整帧闪白；新增素材仍需在 `assets.py` 登记并改 `hud.py` 才会生效。[确认]
 7. **版本与发布**：`0.1.0` 未嵌入 exe；无签名、安装包、渠道包或热更新机制。[确认]
 8. **无存档/设置持久化/本地化/网络/Mod/DLC**：F2 改动只在内存，中文文案硬编码在 `app.py` / `hud.py`。[确认]

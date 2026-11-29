@@ -12,7 +12,9 @@
     "dash_duration_ms": 250,
     "dash_cooldown_s": 0.25,
     "dash_invincible_ms": 200,
-    "slide_duration_ms": 400
+    "slide_duration_ms": 400,
+    "climb_speed": 4.2,
+    "ladder_jump_ratio": 0.85
   },
   "assist": {
     "jump_buffer_ms": 120,

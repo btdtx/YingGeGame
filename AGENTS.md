@@ -25,5 +25,5 @@
 1. **判定核心不可乱动**：`drumbeat-m0/drumbeat/judgement.py` 与 ADR-001 的四条约定（按键帧锚点、极板上限 150 BPM、板式仅在小节边界分层离散切换、判定点固定第 1/3 拍）。改动必须全组同意，并在提示词中写明“不得改动判定数学”。
 2. **表现层状态映射写死在 `hud.py`**：玩家攻击一律显示 `charge.png`、站立复用 `run_0`、敌人 `stun` 用 `block`；新增素材不会自动生效，必须同步修改 `hud.py` 的状态选择与 `assets.py` 映射。
 3. **JSON 字段漂移**：`cancel_window_f`、`cancel_window_pct`、`crossfade_ms`、`min_speed/max_speed`、`break_wall` 等字段存在于数据表但未被代码读取；调参前先确认代码是否真的消费该字段。
-4. **单关卡与敌人类型硬编码**：`config.Data` 固定加载 `level_segment.json`，`Level.reset` 不读取 `spec["type"]`；新增 L2/L3 或第二种敌人必须改代码，不能只加 JSON。
+4. **关卡双版本与敌人类型**：`levels.json` 已是关卡索引（M0-1 为 schema v1 单段，M1-1 为 v2 三段）；`Level` 必须保留「无 `zones` 时退化为单区」的兼容分支，改动后要同时跑 M0-1 与 M1-1。敌人 `spec["type"]` 仍未参与分派，只有一种巡逻兵。
 5. **素材与发布债**：`assets/manifest.json` 未被运行时代码读取，玩家素材缩放不一致（`run_0..3` 为 1/6，`charge/jump/death` 为 1/3）；无 CI，版本 `0.1.0` 未嵌入 exe，发布前只能靠本地 `smoke_test` 验收。

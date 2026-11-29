@@ -1,0 +1,111 @@
+{
+  "note": "M1-1 三段赛段（Phase 1 验收关）：广场教学 → 窄巷多层（单向平台 + 攀爬梯）→ 祠堂屋顶 Boss。分区只影响激活范围与相机边界，地形仍一次性构建。",
+  "id": "M1-1",
+  "name": "祠堂深处（三段赛段）",
+  "tempo_span": "慢板",
+  "schema": 2,
+
+  "world": {
+    "pixels_per_unit": 80,
+    "view_width": 1280,
+    "view_height": 720,
+    "start_x": 0.0,
+    "goal_x": 102.0,
+    "checkpoint_x": 0.0,
+    "fall_death_y": -12.0,
+    "target_time_s": 96.0
+  },
+
+  "zones": [
+    {
+      "id": "plaza",
+      "name": "村口广场",
+      "bounds":     { "x": -4.0, "w": 40.0 },
+      "cam_bounds": { "x": -4.0, "w": 52.0 },
+      "music": "slow",
+      "bg": { "far_factor": 0.15, "mid_factor": 0.55 },
+      "checkpoint_x": 0.0
+    },
+    {
+      "id": "alley",
+      "name": "窄巷（多层）",
+      "bounds":     { "x": 36.0, "w": 30.0 },
+      "cam_bounds": { "x": 20.0, "w": 54.0 },
+      "music": "mid",
+      "bg": { "far_factor": 0.20, "mid_factor": 0.62 },
+      "vertical": true,
+      "checkpoint_x": 38.0
+    },
+    {
+      "id": "roof",
+      "name": "祠堂屋顶",
+      "bounds":     { "x": 66.0, "w": 40.0 },
+      "cam_bounds": { "x": 50.0, "w": 56.0 },
+      "music": "fast",
+      "bg": { "far_factor": 0.12, "mid_factor": 0.58 },
+      "checkpoint_x": 84.0
+    }
+  ],
+
+  "gates": [
+    { "id": "g_plaza_alley", "from": "plaza", "to": "alley",
+      "rect": { "x": 35.4, "y": 0.0, "w": 1.2, "h": 3.0 }, "kind": "walk" },
+    { "id": "g_alley_roof", "from": "alley", "to": "roof",
+      "rect": { "x": 65.4, "y": 0.0, "w": 1.2, "h": 3.0 }, "kind": "walk" }
+  ],
+
+  "solids": [
+    { "x": -4.0, "y": -3.0, "w": 28.0, "h": 3.0, "kind": "ground", "zone": "plaza" },
+    { "x": 27.0, "y": -3.0, "w": 13.0, "h": 3.0, "kind": "ground", "zone": "plaza" },
+    { "x": 40.0, "y": -3.0, "w": 9.5, "h": 3.0, "kind": "ground", "zone": "alley" },
+    { "x": 62.0, "y": -3.0, "w": 6.0, "h": 3.0, "kind": "ground", "zone": "alley" },
+    { "x": 68.0, "y": -3.0, "w": 38.0, "h": 3.0, "kind": "ground", "zone": "roof" },
+    { "x": 12.0, "y": 1.4, "w": 3.0, "h": 0.6, "kind": "platform", "zone": "plaza" },
+    { "x": 48.0, "y": 3.0, "w": 6.5, "h": 0.4, "kind": "one_way", "zone": "alley" },
+    { "x": 54.5, "y": 1.8, "w": 7.5, "h": 0.4, "kind": "one_way", "zone": "alley" }
+  ],
+
+  "ladders": [
+    { "x": 48.0, "y": 0.0, "w": 1.4, "h": 3.4, "zone": "alley" }
+  ],
+
+  "hazards": [
+    { "x": 9.0, "y": 0.0, "w": 2.0, "h": 0.6, "kind": "spike", "zone": "plaza" },
+    { "x": 21.0, "y": 0.0, "w": 2.0, "h": 0.6, "kind": "spike", "zone": "plaza" },
+    { "x": 15.0, "y": 0.0, "w": 1.8, "h": 1.8, "kind": "bomb", "sense_units": 2.6, "damage": 22.0, "zone": "plaza" }
+  ],
+
+  "trap_tuning": {
+    "note": "与 M0-1 一致：地刺单图整图位移伸缩；炸弹靠近触发，帧 2/3 爆炸。",
+    "spike_cycle_s": 1.6,
+    "spike_up_s": 0.35,
+    "spike_hold_s": 0.35,
+    "spike_active_at": 0.55,
+    "bomb": {
+      "damage": 22.0,
+      "sense_units": 2.6,
+      "fuse_s": 0.8,
+      "blast_s": 0.3,
+      "smoke_s": 0.4,
+      "cooldown_s": 2.0
+    }
+  },
+
+  "low_walls": [
+    { "x": 5.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall", "zone": "plaza" },
+    { "x": 30.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall", "zone": "plaza" }
+  ],
+  "low_wall_note": "1.8 单位高石墙，须跳跃越过；玩家单跳 3.2 单位。",
+
+  "enemies": [
+    { "type": "patrol", "x": 32.0, "patrol_left": 30.5, "patrol_right": 34.5, "zone": "plaza" },
+    { "type": "patrol", "x": 43.0, "patrol_left": 41.0, "patrol_right": 46.5, "zone": "alley" },
+    { "type": "patrol", "x": 64.5, "patrol_left": 62.5, "patrol_right": 65.8, "zone": "alley" }
+  ],
+
+  "boss": "lantern_wraith",
+  "boss_trigger_x": 86.0,
+  "boss_spawn_x": 94.0,
+
+  "design_notes": "广场：地刺/炸弹/矮墙交替教学，24–27 的坑洞考跳距。窄巷：49.5–62 是一道深坑，唯一通路是抓 48 处的木梯上到 3.4 挑台、再向东跳落到 2.2 矮檐、最后跳回地面；坑两侧各一名巡逻兵，负责『上梯前被追、下梯后被接』。屋顶：x=86 触发灯笼魇，x=102 旗杆通关。三段 cam_bounds 各向相邻段外扩，过门时镜头允许范围有重叠区，不会出现整屏硬切。"
+}

@@ -1,15 +1,59 @@
 """赛段、障碍与敌人。
 
 对应任务：T-C04。
+
+关卡数据 v2（`schema: 2`）在 v1 之上纯增量扩展：
+`zones` 分区、`gates` 门、`ladders` 攀爬、`solids.kind="one_way"` 单向平台。
+没有 `zones` 的旧关卡自动落到隐式单区，行为与 v1 完全一致。
 """
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 
 from .boss import Boss
 from .config import DATA, FRAME_MS
 from .fireball import Fireball
 from .motion import Rect
+
+
+@dataclass
+class Zone:
+    """地图分区：只负责激活范围、相机边界、音乐段与背景参数。"""
+
+    id: str
+    name: str = ""
+    x: float = 0.0
+    w: float = 0.0
+    cam_x: float = 0.0
+    cam_w: float = 0.0
+    music: str = ""
+    bg: dict = field(default_factory=dict)
+    vertical: bool = False
+    checkpoint: float | None = None      # 进段复活点；缺省取 zone.x + 2
+
+    @property
+    def left(self) -> float:
+        return self.x
+
+    @property
+    def right(self) -> float:
+        return self.x + self.w
+
+    def contains(self, x: float) -> bool:
+        return self.left <= x < self.right
+
+
+@dataclass
+class Gate:
+    """zone 之间的门。Phase 1 只消费 `walk`，其余类型只做数据占位。"""
+
+    id: str
+    from_zone: str
+    to_zone: str
+    rect: Rect
+    kind: str = "walk"
+    unlock: str | None = None
 
 
 class Bomb:
@@ -19,7 +63,8 @@ class Bomb:
       frame 0/1 引信燃烧，frame 2/3 爆炸（仅此时伤害），frame 4 烟尘。
     """
 
-    def __init__(self, spec: dict, tuning: dict):
+    def __init__(self, spec: dict, tuning: dict, zone: str = ""):
+        self.zone = zone
         self.rect = Rect(float(spec["x"]), float(spec["y"]),
                          float(spec.get("w", 1.8)), float(spec.get("h", 1.8)))
         self.damage = float(spec.get("damage", tuning.get("damage", 22.0)))
@@ -85,7 +130,8 @@ class Bomb:
 class Enemy:
     """巡逻兵：直线巡逻 + 近战挥砍。攻击有明确前摇，支持对击弹反。"""
 
-    def __init__(self, spec: dict, level=None):
+    def __init__(self, spec: dict, level=None, zone: str = ""):
+        self.zone = zone
         self.level = level              # 用于坑洞边缘检测；无 level 时退化为不检测
         self.x = float(spec["x"])
         self.y = 0.0
@@ -350,17 +396,58 @@ class Level:
         self.fall_death_y = float(self.world["fall_death_y"])
         self.target_time_s = float(self.world["target_time_s"])
 
+        # ---------------------------------------------------------------- 分区（v2）
+        # 没有 zones 的旧关卡：has_zones=False，所有实体恒为活动，相机走全局包围盒。
+        self.schema = int(d.get("schema", 1))
+        self.zones: list[Zone] = []
+        for z in d.get("zones", ()):
+            b = z.get("bounds", {})
+            cb = z.get("cam_bounds") or b
+            self.zones.append(Zone(
+                id=str(z["id"]),
+                name=str(z.get("name", "")),
+                x=float(b.get("x", 0.0)), w=float(b.get("w", 0.0)),
+                cam_x=float(cb.get("x", 0.0)), cam_w=float(cb.get("w", 0.0)),
+                music=str(z.get("music", "")),
+                bg=dict(z.get("bg", {}) or {}),
+                vertical=bool(z.get("vertical", False)),
+                checkpoint=(None if z.get("checkpoint_x") is None else float(z["checkpoint_x"])),
+            ))
+        self.has_zones = bool(self.zones)
+        self.zones_by_id = {z.id: z for z in self.zones}
+        self.gates: list[Gate] = []
+        for g in d.get("gates", ()):
+            r = g.get("rect", {})
+            self.gates.append(Gate(
+                id=str(g.get("id", f"{g['from']}->{g['to']}")),
+                from_zone=str(g["from"]), to_zone=str(g["to"]),
+                rect=Rect(float(r.get("x", 0.0)), float(r.get("y", 0.0)),
+                          float(r.get("w", 1.0)), float(r.get("h", 3.0))),
+                kind=str(g.get("kind", "walk")),
+                unlock=g.get("unlock"),
+            ))
+        self.current_zone_id = ""
+        self.active_zones: set[str] = set()
+        self._reset_zone_state()
+
         self.ground_rects = [Rect(s["x"], s["y"], s["w"], s["h"]) for s in d["solids"] if s["kind"] == "ground"]
         self.platform_rects = [Rect(s["x"], s["y"], s["w"], s["h"]) for s in d["solids"] if s["kind"] == "platform"]
+        # 单向平台：从上方落下可站、从下方与侧面可直接穿过（不放进 solid_rects）
+        self.one_way_rects = [Rect(s["x"], s["y"], s["w"], s["h"]) for s in d["solids"] if s["kind"] == "one_way"]
         self.low_wall_rects = [Rect(s["x"], s["y"], s["w"], s["h"]) for s in d["low_walls"]]
         self.solid_rects = self.ground_rects + self.low_wall_rects
         self.hazard_rects = [Rect(s["x"], s["y"], s["w"], s["h"])
                              for s in d["hazards"] if s.get("kind", "spike") == "spike"]
+        # 攀爬梯：{x, y, w, h}，y 为底部、h 为可攀高度
+        self.ladders = [Rect(l["x"], l["y"], float(l.get("w", 1.4)), float(l["h"]))
+                        for l in d.get("ladders", ())]
 
         self.enemy_specs = d["enemies"]
         self.enemies: list[Enemy] = []
         self.boss: Boss | None = None
         self.boss_trigger_x = float(d.get("boss_trigger_x", DATA.boss["arena"]["trigger_x"]))
+        # 多段关卡里 Boss 出生点不能沿用全局配置（那是 M0-1 的 x=53）
+        self.boss_spawn_x = d.get("boss_spawn_x")
         self.boss_engaged = False
         self.fireballs: list[Fireball] = []
         # 地刺：普通地刺单图 + 整图上下位移做伸缩（不再用多帧素材）
@@ -374,7 +461,13 @@ class Level:
         self.spike_active = False
         # 炸弹：kind=bomb 的 hazard 各自独立状态机
         bomb_tune = tune.get("bomb", {})
-        self.bombs = [Bomb(s, bomb_tune) for s in d["hazards"] if s.get("kind") == "bomb"]
+        self.bombs: list[Bomb] = []
+        for s in d["hazards"]:
+            if s.get("kind") != "bomb":
+                continue
+            b = Bomb(s, bomb_tune)
+            b.zone = self._zone_id_for(s, b.rect.x + b.rect.w / 2.0)
+            self.bombs.append(b)
         self.reset()
 
     def update_traps(self, dt: float, player_box: Rect | None = None) -> list[dict]:
@@ -400,12 +493,101 @@ class Level:
 
         events: list[dict] = []
         for b in self.bombs:
+            if not self.is_active(b):      # 非活动 zone 冻结：引信/爆炸一起停
+                continue
             if b.update(dt, player_box):
                 events.append({"type": "bomb_blast", "damage": b.damage, "rect": b.rect})
         return events
 
+    # ------------------------------------------------------------------ 分区
+    @property
+    def current_zone(self) -> Zone | None:
+        return self.zones_by_id.get(self.current_zone_id)
+
+    def zone_id_at(self, x: float) -> str:
+        """x 所在 zone；落在所有 zone 之外（世界边缘/旗杆后）时取最近的一段。"""
+        if not self.zones:
+            return ""
+        for z in self.zones:
+            if z.contains(x):
+                return z.id
+        return min(self.zones, key=lambda z: min(abs(x - z.left), abs(x - z.right))).id
+
+    def _zone_id_for(self, spec: dict, x: float) -> str:
+        zid = spec.get("zone")
+        if zid in self.zones_by_id:
+            return str(zid)
+        return self.zone_id_at(x) if self.has_zones else ""
+
+    def _reset_zone_state(self) -> None:
+        """按出生点重置当前 zone 与激活集合（重开局时回到第一段）。"""
+        if not self.has_zones:
+            self.current_zone_id = ""
+            self.active_zones = set()
+            return
+        self.current_zone_id = self.zone_id_at(float(self.world.get("start_x", 0.0)))
+        self.active_zones = {self.current_zone_id}
+        for g in self.gates:
+            if g.from_zone == self.current_zone_id:
+                self.active_zones.add(g.to_zone)
+            elif g.to_zone == self.current_zone_id:
+                self.active_zones.add(g.from_zone)
+        zone = self.current_zone
+        if zone is not None:
+            self._apply_zone_checkpoint(zone)
+
+    def _apply_zone_checkpoint(self, zone: Zone) -> None:
+        """进段更新复活点：zone 显式给了 checkpoint_x 就用它，否则取段首 +2 单位。"""
+        self.checkpoint_x = (float(zone.checkpoint) if zone.checkpoint is not None
+                             else zone.x + 2.0)
+
+    def update_zone(self, player_x: float) -> str | None:
+        """玩家位置推进分区。返回新 zone id（发生切换时），否则 None。
+
+        激活集合 = 当前 zone + 与它直接相连的 zone；其余敌人/炸弹冻结。
+        """
+        if not self.has_zones:
+            return None
+        zid = self.zone_id_at(float(player_x))
+        if zid == self.current_zone_id:
+            return None
+        self.current_zone_id = zid
+        self.active_zones = {zid}
+        for g in self.gates:
+            if g.from_zone == zid:
+                self.active_zones.add(g.to_zone)
+            elif g.to_zone == zid:
+                self.active_zones.add(g.from_zone)
+        zone = self.current_zone
+        if zone is not None:
+            self._apply_zone_checkpoint(zone)
+        return zid
+
+    def gate_between(self, from_zone: str, to_zone: str) -> Gate | None:
+        for g in self.gates:
+            if g.from_zone == from_zone and g.to_zone == to_zone:
+                return g
+        return None
+
+    def is_active(self, obj) -> bool:
+        """实体是否处在活动 zone。旧关卡（无 zones）恒为 True。"""
+        if not self.has_zones:
+            return True
+        zid = getattr(obj, "zone", "") or self.current_zone_id
+        return zid in self.active_zones
+
+    def ladder_at(self, box: Rect) -> Rect | None:
+        for l in self.ladders:
+            if box.overlaps(l):
+                return l
+        return None
+
     def reset(self) -> None:
-        self.enemies = [Enemy(s, self) for s in self.enemy_specs]
+        self.enemies = []
+        for s in self.enemy_specs:
+            e = Enemy(s, self)
+            e.zone = self._zone_id_for(s, e.x)
+            self.enemies.append(e)
         self.boss = None
         self.boss_engaged = False
         self.fireballs.clear()
@@ -414,6 +596,7 @@ class Level:
         self.spike_active = False
         for b in self.bombs:
             b.reset()
+        self._reset_zone_state()
 
     def engage_boss(self) -> bool:
         """玩家越过触发线时召唤 Boss；重复调用无副作用。返回是否首次触发。"""
@@ -423,7 +606,8 @@ class Level:
         # 仇恨后全地图追击：以整张地图为活动范围（两端留少量余量）
         left = min(self.start_x, 0.0) - 6.0
         right = self.goal_x + 6.0
-        self.boss = Boss(world_left=left, world_right=right)
+        spec = None if self.boss_spawn_x is None else {"x": float(self.boss_spawn_x)}
+        self.boss = Boss(spec, world_left=left, world_right=right)
         self.boss.ground_top_fn = self.ground_top_at
         return True
 

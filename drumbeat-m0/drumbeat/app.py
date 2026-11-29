@@ -128,6 +128,7 @@ class Game:
         self._quit_requested = False
         self._shake_buf: pygame.Surface | None = None
         self._cinematic_lock = 0.0       # 演出锁定剩余秒数（首领登场期间锁操作）
+        self._cam_zone_id: str | None = self.level.current_zone_id or None  # 相机所属 zone
 
         self._apply_character()
         self.feel_params = self._build_feel_params()
@@ -230,6 +231,7 @@ class Game:
         self.renderer.cam.clear_shake()
         self.renderer.cam.zoom = self.renderer.cam.target_zoom = 1.0
         self.renderer.cam.set_bounds(self.level)
+        self._cam_zone_id = self.level.current_zone_id or None
 
     def _finish_run(self, cleared: bool) -> None:
         """结束当前一局并写入本地记录；重复调用只会落盘一次。"""
@@ -268,6 +270,7 @@ class Game:
             self.renderer.cam.script_x = None
             self.renderer.cam.zoom = self.renderer.cam.target_zoom = 1.0
             self.renderer.cam.set_bounds(self.level)
+            self._cam_zone_id = self.level.current_zone_id or None
             self.runs += 1
             self._run_start = datetime.now()
             self._run_recorded = False
@@ -600,7 +603,10 @@ class Game:
             self._cinematic_lock = max(0.0, self._cinematic_lock - dt)
             dir_x = 0.0
             jump = False
-        p.step(dt, dir_x, jump, bool(held.get("down")), self.combat.busy)
+        p.step(dt, dir_x, jump, bool(held.get("down")), self.combat.busy,
+               bool(held.get("up")))
+        # 分区推进：只在这里更新，敌人/炸弹的冻结与相机过门都以它为准
+        self.level.update_zone(p.x)
 
         ev = self.combat.update(dt, p, self.level, t)
         if ev.get("judge") is not None:
@@ -611,6 +617,8 @@ class Game:
             self.hitstop_t = max(self.hitstop_t, float(ev["hitstop_ms"]) / 1000.0)
 
         for e in self.level.enemies:
+            if not self.level.is_active(e):   # 非活动 zone 冻结：AI/计时器一起停
+                continue
             e_ev = e.update(dt, p, t)
             if e_ev.get("hit_player"):
                 self._hurt_player(e_ev["hit_player"], t, "受击")
@@ -781,6 +789,9 @@ class Game:
     def _update_camera(self, dt: float = 0.0) -> None:
         """镜头：死区跟随；Boss 登场/战斗/处决按档位变焦，演出期间脚本接管焦点。"""
         cam = self.renderer.cam
+        # 渲染帧也推进一次分区：截图/演出等不走 _step 的场合，镜头边界同样正确
+        self.level.update_zone(self.player.x)
+        self._sync_camera_zone()
         boss = self.level.boss
         ent = DATA.boss.get("entrance", {})
         z = DATA.camera["zoom"]
@@ -804,6 +815,25 @@ class Game:
             cam.target_zoom = float(z["boss_combat"])
 
         cam.update(self.player, dt, self.level)
+
+    def _sync_camera_zone(self) -> None:
+        """过门：相机边界在 zone_blend_s 内插值到新分区，并给一次轻震作为穿过感。"""
+        zid = self.level.current_zone_id
+        if zid == self._cam_zone_id:
+            return
+        prev, self._cam_zone_id = self._cam_zone_id, zid
+        zone = self.level.current_zone
+        if zone is None:
+            return
+        cam = self.renderer.cam
+        cam.set_zone_bounds(zone.cam_x, zone.cam_w)
+        if not prev:                      # 开局/切关：只切边界，不播过门反馈
+            return
+        gate = self.level.gate_between(prev, zid) or self.level.gate_between(zid, prev)
+        if gate is not None and gate.kind == "walk":
+            cam.shake(float(DATA.camera.get("zone_shake_px", 2.0)),
+                      float(DATA.camera.get("zone_shake_s", 0.15)))
+        self._say(zone.name or zid, 1.0)
 
     def _boss_landed(self, t: float) -> None:
         """首领坠地：全画面轻微震动 0.5 秒 + 地面尘土 + 闷响。"""

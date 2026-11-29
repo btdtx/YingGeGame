@@ -201,6 +201,11 @@ class Camera:
         self.shake_rot = 0.0        # 微旋转幅度（度）
         self.shake_clock = 0.0      # 震动计时（决定抖动相位）
         self.script_x: float | None = None   # 脚本镜头位置（演出用；None = 跟随玩家）
+        # 分区相机边界：过门时在 zone_blend_s 内从旧边界插值到新边界，避免硬跳
+        self.bounds_from: tuple[float, float] | None = None
+        self.bounds_to: tuple[float, float] | None = None
+        self.bounds_t = 0.0
+        self.bounds_dur = 0.0
 
     @property
     def ppu(self) -> float:
@@ -208,12 +213,49 @@ class Camera:
         return BASE_PPU * self.zoom
 
     def set_bounds(self, level) -> None:
-        """用关卡实心地形范围锁定镜头，避免贴墙走时露出地图外的黑底。"""
+        """用关卡实心地形范围锁定镜头，避免贴墙走时露出地图外的黑底。
+
+        v2 关卡（有 zones）改为取当前 zone 的 cam_bounds，并立即生效（不做插值），
+        用于开局 / 重开 / 切关这类「镜头本来就要重置」的场合。
+        """
+        if getattr(level, "has_zones", False) and getattr(level, "current_zone", None):
+            z = level.current_zone
+            self.world_min_x = float(z.cam_x)
+            self.world_max_x = float(z.cam_x + z.cam_w)
+            self.bounds_from = None
+            self.bounds_to = None
+            return
         solids = list(getattr(level, "ground_rects", ()) or ())
         if not solids:
             return
         self.world_min_x = min(float(s.x) for s in solids)
         self.world_max_x = max(float(s.x + s.w) for s in solids)
+
+    def set_zone_bounds(self, x: float, w: float, dur: float | None = None) -> None:
+        """切换到新 zone 的相机边界，在 dur 秒内平滑过渡。"""
+        if dur is None:
+            dur = float(DATA.camera.get("zone_blend_s", 0.2))
+        lo, hi = float(x), float(x) + float(w)
+        if abs(lo - self.world_min_x) < 1e-6 and abs(hi - self.world_max_x) < 1e-6:
+            return
+        self.bounds_from = (self.world_min_x, self.world_max_x)
+        self.bounds_to = (lo, hi)
+        self.bounds_t = 0.0
+        self.bounds_dur = max(0.0, float(dur))
+
+    def _advance_bounds(self, dt: float) -> None:
+        if self.bounds_to is None:
+            return
+        self.bounds_t += max(0.0, float(dt))
+        k = 1.0 if self.bounds_dur <= 1e-6 else min(1.0, self.bounds_t / self.bounds_dur)
+        e = k * k * (3.0 - 2.0 * k)          # smoothstep：起止都无速度突变
+        a = self.bounds_from or self.bounds_to
+        self.world_min_x = a[0] + (self.bounds_to[0] - a[0]) * e
+        self.world_max_x = a[1] + (self.bounds_to[1] - a[1]) * e
+        if k >= 1.0:
+            self.world_min_x, self.world_max_x = self.bounds_to
+            self.bounds_from = None
+            self.bounds_to = None
 
     def _clamp_x(self, x: float) -> float:
         half = SCREEN_W / (2.0 * max(1e-3, self.ppu))
@@ -230,7 +272,10 @@ class Camera:
         tau_z = max(1e-3, float(cfg["zoom_tau_s"]))
         self.zoom += (self.target_zoom - self.zoom) * (1.0 - math.exp(-dt / tau_z))
         if level is not None:
-            self.set_bounds(level)
+            # 分区关卡由 app 在过门时调用 set_zone_bounds，这里不再每帧重置
+            if not getattr(level, "has_zones", False):
+                self.set_bounds(level)
+        self._advance_bounds(dt)
         self.x = self._clamp_x(self.x)
         if dt <= 0.0:
             return
@@ -338,6 +383,8 @@ class Renderer:
         self._dust: list[dict] = []        # 坠地冲击尘土 / 火星
         self._halo_surf: pygame.Surface | None = None   # 登场光晕画布
         self._spot_surf: pygame.Surface | None = None   # 登场聚光压暗画布
+        self._pit_ramp: pygame.Surface | None = None    # 坑洞压暗的 1px alpha 斜坡
+        self._pit_shades: dict[tuple[int, int], pygame.Surface] = {}
         # 预热素材轮廓：首领坠地时要实时算贴地深度，提前读好避免关键时刻卡顿
         try:
             alpha_mask()
@@ -417,6 +464,11 @@ class Renderer:
         self._dim_overlay(surf, float(DATA.boss["dim"]["background_ratio"]))
 
         self._draw_tiled_solids(surf, level.ground_rects + level.platform_rects)
+        self._draw_pits(surf, level)
+        for r in getattr(level, "ladders", ()):
+            self._draw_ladder(surf, r)
+        for r in getattr(level, "one_way_rects", ()):
+            self._draw_one_way(surf, r)
         for r in level.low_wall_rects:
             self._draw_obstacle(surf, r)
         for r in level.hazard_rects:
@@ -749,6 +801,100 @@ class Renderer:
             surf.blit(self.assets.scaled(spr, w, th), (x, y))
             y += th
         pygame.draw.rect(surf, (58, 60, 66), pygame.Rect(x, bottom - h, w, h), 2)
+
+    def _draw_pits(self, surf, level) -> None:
+        """坑洞内壁：沿用地面砖纹 + 按深度压暗，避免「地面断口 → 纯色块」的穿帮。"""
+        rects = sorted(level.ground_rects, key=lambda r: r.x)
+        tile = self.assets.env("ground")
+        for a, b in zip(rects, rects[1:]):
+            gap = b.left - a.right
+            if gap <= 0.02:
+                continue
+            x0, ground = self.cam.to_screen(a.right, a.y + a.h)
+            x1, _ = self.cam.to_screen(b.left, b.y + b.h)
+            w = x1 - x0
+            depth = SCREEN_H - ground
+            if w <= 0 or depth <= 0 or x1 < 0 or x0 > SCREEN_W:
+                continue
+            if tile is not None:
+                th = max(1, int(round(3.0 * self.cam.ppu)))
+                tw = max(1, int(tile.get_width() * th / tile.get_height()))
+                t = self.assets.scaled(tile, tw, th)
+                clip = surf.get_clip()
+                surf.set_clip(pygame.Rect(x0, ground, w, depth))
+                ty = ground
+                while ty < SCREEN_H:
+                    tx = x0
+                    while tx < x0 + w:
+                        surf.blit(t, (tx, ty))
+                        tx += tw
+                    ty += th
+                surf.set_clip(clip)
+            else:
+                surf.fill((46, 50, 60), pygame.Rect(x0, ground, w, depth))
+            # 越深越暗：单张 1px 宽的 alpha 斜坡拉伸平铺，避免硬色带
+            surf.blit(self._pit_shade(w, depth), (x0, ground))
+            # 两侧受光切面 + 内侧阴影：让断口像石壁而不是被裁掉的画面
+            pygame.draw.rect(surf, (96, 104, 116), pygame.Rect(x0, ground, 3, depth))
+            pygame.draw.rect(surf, (30, 30, 36), pygame.Rect(x0 + 3, ground, 6, depth))
+            pygame.draw.rect(surf, (54, 56, 62), pygame.Rect(x1 - 3, ground, 3, depth))
+            pygame.draw.rect(surf, (30, 30, 36), pygame.Rect(x1 - 9, ground, 6, depth))
+
+    def _pit_shade(self, w: int, h: int) -> pygame.Surface:
+        """按 (宽, 高) 缓存的坑内压暗层：顶部透明、底部近黑。"""
+        key = (int(w), int(h))
+        cached = self._pit_shades.get(key)
+        if cached is not None:
+            return cached
+        if self._pit_ramp is None:
+            ramp = pygame.Surface((1, 256), pygame.SRCALPHA)
+            for y in range(256):
+                t = y / 255.0
+                # 顶部 30% 保留砖纹，往下迅速压到近黑：读作「深坑」而不是「矮墙」
+                a = int(250 * min(1.0, t / 0.30))
+                ramp.set_at((0, y), (0, 0, 0, a))
+            self._pit_ramp = ramp
+        if len(self._pit_shades) > 32:
+            self._pit_shades.clear()
+        cached = pygame.transform.scale(self._pit_ramp, key)
+        self._pit_shades[key] = cached
+        return cached
+
+    def _draw_one_way(self, surf, r) -> None:
+        """单向平台：石板 + 顶面高光。顶面高光是「此处可站」的视觉引导。"""
+        x, bottom = self.cam.to_screen(r.x, r.y)
+        w = max(4, int(round(r.w * self.cam.ppu)))
+        h = max(4, int(round(r.h * self.cam.ppu)))
+        top = bottom - h
+        pygame.draw.rect(surf, (58, 54, 50), pygame.Rect(x, top, w, h))
+        hi = max(2, h // 3)
+        pygame.draw.rect(surf, (182, 166, 136), pygame.Rect(x, top, w, hi))
+        pygame.draw.rect(surf, (26, 24, 22), pygame.Rect(x, bottom - 3, w, 3))
+        # 板缝：按世界单位等距，缩放时不会忽密忽疏
+        seam = max(14, int(round(1.2 * self.cam.ppu)))
+        sx = x + seam
+        while sx < x + w:
+            pygame.draw.line(surf, (44, 42, 40), (sx, top), (sx, bottom))
+            sx += seam
+
+    def _draw_ladder(self, surf, r) -> None:
+        """攀爬梯：两根立柱 + 等距横档，纯程序化绘制（无新素材）。"""
+        x0, bottom = self.cam.to_screen(r.x, r.y)
+        x1, top = self.cam.to_screen(r.x + r.w, r.y + r.h)
+        w = max(3, x1 - x0)
+        h = max(3, bottom - top)
+        rail = max(2, int(round(0.16 * self.cam.ppu)))
+        wood, light, dark = (108, 74, 46), (158, 116, 72), (58, 38, 24)
+        pygame.draw.rect(surf, wood, pygame.Rect(x0, top, rail, h))
+        pygame.draw.rect(surf, wood, pygame.Rect(x1 - rail, top, rail, h))
+        step = max(8, int(round(0.55 * self.cam.ppu)))
+        rung_h = max(2, int(round(0.1 * self.cam.ppu)))
+        y = bottom - step
+        while y > top:
+            pygame.draw.rect(surf, light, pygame.Rect(x0, y, w, rung_h))
+            pygame.draw.line(surf, dark, (x0, y + rung_h), (x0 + w, y + rung_h))
+            y -= step
+        pygame.draw.rect(surf, dark, pygame.Rect(x0, top, w, h), 1)
 
     # ------------------------------------------------------------------ 角色
     def _blit_actor(self, surf: pygame.Surface, spr, x: int, y: int,

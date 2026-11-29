@@ -5,6 +5,9 @@
   "follow_tau_s": 0.16,
   "script_tau_s": 0.30,
   "zoom_tau_s": 0.34,
+  "zone_blend_s": 0.2,
+  "zone_shake_px": 2.0,
+  "zone_shake_s": 0.15,
   "zoom": {
     "normal": 1.0,
     "boss_entrance": 1.3,

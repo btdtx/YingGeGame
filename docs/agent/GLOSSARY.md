@@ -73,7 +73,8 @@
 | `MusicDirector` | 板式、BPM、拍相位、鼓点调度 | `tempo.py:18` |
 | `AudioEngine` / `NullAudioEngine` | 音频时钟/混音；无设备降级 | `audio.py:24/134` |
 | `Bank` | 程序化锣鼓样本与反馈音库 | `synth.py:114` |
-| `Level` / `Enemy` | 关卡几何/敌人列表；巡逻兵状态机 | `level.py:136/11` |
+| `Level` / `Enemy` | 关卡几何/敌人列表；巡逻兵状态机 | `level.py` |
+| `Zone` / `Gate` | 地图分区（激活范围 + 相机边界）与分区之间的门 | `level.py` |
 | `Renderer` / `Camera` | 世界与 HUD 绘制；死区 + 指数阻尼、前瞻、边界钳制、动态变焦、世界层震动 | `hud.py`、`data/camera.json` |
 | `Assets` | 贴图预加载、缩放/翻转/叠色缓存 | `assets.py:49` |
 
@@ -96,6 +97,13 @@
 
 | 字段 | 含义 |
 | --- | --- |
+| `schema` | 关卡数据结构版本；`2` 启用 zones/gates/ladders/one_way，缺省按 v1 兼容 |
+| `zones[].bounds` | 分区的激活范围（只影响实体冻结，不限制移动） |
+| `zones[].cam_bounds` | 分区的相机钳制范围，通常向相邻段外扩形成重叠区 |
+| `zones[].checkpoint_x` | 进段复活点；缺省取 `bounds.x + 2` |
+| `gates[]` | 分区之间的门：`walk`（Phase 1 唯一实现）/`door`/`one_way`/`locked`（Phase 2） |
+| `solids[].kind` | `ground` 实心 / `platform` 单向浮空 / `one_way` 单向平台 / `stone_wall`（另在 `low_walls`） |
+| `ladders[]` | 攀爬梯 `{x,y,w,h}`，`y` 为底、`h` 为可攀高度；重叠时按上/下攀爬 |
 | `startup_f` / `active_f` / `recovery_f` | 招式三段帧数，按 60fps 换算为秒 |
 | `damage` | 招式基础伤害，命中时乘以判定倍率 |
 | `next` | 连段下一招 id；`null` 表示结束 |

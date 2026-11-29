@@ -52,11 +52,11 @@ TRAE_WORK_data_YingGe/
 │  │  ├─ motion.py              固定步长运动与 AABB 碰撞
 │  │  ├─ combat.py              帧数据战斗状态机与对击弹反
 │  │  ├─ energy.py              鼓劲槽与满堂彩
-│  │  ├─ level.py               赛段、障碍与敌人
+│  │  ├─ level.py               关卡分区、地形、障碍与敌人
 │  │  ├─ inputs.py              统一输入抽象层
 │  │  ├─ hud.py                 渲染、HUD、节拍可视化、调试/手感面板
 │  │  ├─ config.py              数据加载与全局常量
-│  │  └─ data/                  8 张数据表（JSON）
+│  │  └─ data/                  9 张数据表（JSON）
 │  ├─ assets/                   像素素材（角色/敌人/环境/UI）
 │  │  ├─ characters/player/     玩家：run_r_0..23 / run_l_0..23（左右跑动各 24 帧）、idle、crouch、charge、jump、death
 │  │  ├─ characters/enemy/      敌人：idle、walk、attack1、attack2、block、defeat_0..2
@@ -149,7 +149,10 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `tempo_layers.json` | 四档板式定义与分层离散切换规则 |
 | `beat_tables.json` | 各板式的锣鼓事件表与判定点位置 |
 | `frame_data.json` | 招式帧数据（startup / active / recovery / 取消窗口） |
-| `level_segment.json` | 关卡布局（地面、平台、陷阱、地面石墙、敌人） |
+| `level_segment.json` | 关卡布局（地面、平台、陷阱、地面石墙、敌人）— v1 单段 |
+| `levels.json` | 关卡索引（id / 名称 / 文件 / 是否解锁） |
+| `level_m1.json` | M1-1 三段关卡：zones / gates / ladders / one_way 单向平台 |
+| `camera.json` | 镜头参数（死区、阻尼、前瞻、变焦档位、分区过渡时长） |
 
 关键约定（来自 ADR-001，勿随意改）：
 
@@ -216,6 +219,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - **对击弹反**：敌人命中前 100ms 内按攻击触发，成功硬直并加鼓劲
 - **鼓劲槽与满堂彩**：疾行、命中、合拍倍率、弹反叠加；满槽即可释放
 - **陷阱**：伸缩地刺（普通地刺整图上下位移，伸出阶段伤害）+ 地面炸弹（靠近触发引信→爆炸→烟尘，爆炸击飞）；参数见 `level_segment.json` 的 `trap_tuning`
+- **分区地图（v2）**：一关分 3 段（广场 / 窄巷 / 屋顶），非活动段的敌人与炸弹冻结；过门相机边界 0.2s 插值，不硬切
+- **垂直地形**：`one_way` 单向平台（从上方可站、下方可穿）+ 木梯攀爬（上/下移动、跳跃跃离）；M1-1 窄巷必须抓梯越过深坑
 
 ---
 
@@ -244,7 +249,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - **想快速自动跑一遍？** 设置环境变量 `DRUMBEAT_SMOKE_FRAMES=600`，游戏会跑 600 帧后自动退出并导出日志。
 - **试玩数据在哪？** 退出后在 exe / 工程目录生成 `playtest_log.csv`（逐条判定）与 `playtest_summary.csv`（判定分布、Δt 均值、音频引擎状态）。
 - **游玩记录和排行榜在哪？** 主菜单「记录榜」里查看；数据文件是运行目录下的 `play_records.json`，每局结束（通关、阵亡、Esc 返回菜单、关窗）自动追加日期 / 开局时间 / 结束时间 / 耗时，通关蓝色、未通关红色。排行榜按本关通关耗时取前三，显示金 / 银 / 铜；下方另列个人最快 / 第二 / 第三。
-- **怎么加关卡？** 在 `drumbeat/data/levels.json` 的 `levels` 数组追加一项（id / name / tempo_span / file / unlocked），关卡数据文件字段与 `level_segment.json` 一致；主菜单「选择关卡」会自动列出。
+- **怎么加关卡？** 在 `drumbeat/data/levels.json` 的 `levels` 数组追加一项（id / name / tempo_span / file / unlocked），关卡数据文件沿用 `level_segment.json` 的 v1 字段即可；主菜单「选择关卡」会自动列出。要做分段/多层，加 `"schema": 2` 与 `zones/gates/ladders`，写法见 `level_m1.json`。
 - **想调手感？** 直接开 `F2` 面板边玩边调，或改 `drumbeat/data/feel_params.json`。
 
 ---

@@ -9,6 +9,13 @@
       "tempo_span": "慢板",
       "file": "level_segment.json",
       "unlocked": true
+    },
+    {
+      "id": "M1-1",
+      "name": "祠堂深处（三段赛段）",
+      "tempo_span": "慢板",
+      "file": "level_m1.json",
+      "unlocked": true
     }
   ]
 }

@@ -65,6 +65,7 @@ class PlayerBody:
         self.sliding = False
         self.slide_t = 0.0
         self.crouching = False         # S 键按住的蹲姿（仅表现，不改碰撞高度）
+        self.climbing = False          # 攀爬态：与梯子重叠且按上下时置位
         self.speed_boost_t = 0.0
         self.speed_boost = 1.0
         self.dead = False
@@ -139,11 +140,14 @@ class PlayerBody:
         self.dash_t = 0.0
         self.dash_cd = 0.0
         self.sliding = False
+        self.climbing = False
+        self.crouching = False
         self.jumps_used = 0
         self.hurt_flash_t = 0.0
 
     # ------------------------------------------------------------------ 步进
-    def step(self, dt: float, dir_x: float, jump_held: bool, down_held: bool, dash_lock: bool) -> None:
+    def step(self, dt: float, dir_x: float, jump_held: bool, down_held: bool,
+             dash_lock: bool, up_held: bool = False) -> None:
         if self.dead:
             return
 
@@ -166,6 +170,16 @@ class PlayerBody:
             self.facing = 1
         elif dir_x < -0.05:
             self.facing = -1
+        # 跳跃边沿：攀爬时也用它「跃离梯子」，因此提前到攀爬判定之前
+        if jump_held and not self._jump_held:
+            self.request_jump()
+        self._jump_held = jump_held
+
+        # 攀爬：完全接管本帧位移，不参与重力/冲刺/常规跳跃
+        self._update_ladder(dt, up_held, down_held)
+        if self.climbing:
+            return
+
         # 站在矮墙下方时保持蹲姿，避免「起身瞬间顶到横梁」被推回去
         want_crouch = bool(down_held and self.on_ground and not self.sliding)
         if self.crouching and not want_crouch and self.on_ground and self._blocked_when_standing():
@@ -195,11 +209,7 @@ class PlayerBody:
                 if not self._blocked_when_standing():
                     self.sliding = False
 
-        # 跳跃
-        if jump_held and not self._jump_held:
-            self.request_jump()
-        self._jump_held = jump_held
-
+        # 跳跃（边沿检测已在步进开头完成，这里只消费缓冲）
         if self.jump_buffer_t > 0.0:
             if self.on_ground or self.coyote_t > 0.0:
                 self.vy = self.jump_v
@@ -226,6 +236,67 @@ class PlayerBody:
             self.hp = 0.0
             self.dead = True
 
+    # ------------------------------------------------------------------ 攀爬
+    def _ladder_probe(self) -> Rect | None:
+        """脚底附近（含梯顶站立时）的梯子；无梯子返回 None。"""
+        ladders = getattr(self.level, "ladders", None)
+        if not ladders:
+            return None
+        probe = Rect(self.x - self.WIDTH / 2.0, self.y - 0.25,
+                     self.WIDTH, self.height + 0.5)
+        return self.level.ladder_at(probe)
+
+    def _update_ladder(self, dt: float, up_held: bool, down_held: bool) -> None:
+        """攀爬：与梯子重叠时按住上/下沿梯移动，脱离即落体，跳跃可跃离。
+
+        攀爬帧完全接管位移（不走重力/冲刺/水平输入），避免在窄梯上被方向键挤出去。
+        """
+        ladder = self._ladder_probe()
+        if self.climbing:
+            if ladder is None:
+                self.climbing = False
+                return
+            if self.jump_buffer_t > 0.0:
+                self.jump_buffer_t = 0.0
+                self.climbing = False
+                self.on_ground = False
+                self.vy = self.jump_v * float(DATA.motion.get("ladder_jump_ratio", 0.85))
+                self.jumps_used = 1
+                return
+            # 爬梯时不允许横向位移：梯宽只有 1.4 单位，按方向键会把玩家挤出梯子。
+            # 想离开就跳跃（跃离）或爬到顶/底。
+            self.vx = 0.0
+            if self._ladder_probe() is None:      # 被外力推开（击退等）：脱离并落体
+                self.climbing = False
+                return
+            climb = (1.0 if up_held else 0.0) - (1.0 if down_held else 0.0)
+            self.vy = 0.0
+            self.on_ground = False
+            if climb != 0.0:
+                self.y += climb * float(DATA.motion.get("climb_speed", 4.0)) * dt
+            if self.y <= ladder.bottom:           # 落到梯底：站回地面
+                self.y = ladder.bottom
+                if climb < 0.0:
+                    self.climbing = False
+                    self.on_ground = True
+                    self.jumps_used = 0
+            elif self.y >= ladder.top:            # 爬到梯顶：站上平台
+                self.y = ladder.top
+                if climb > 0.0:
+                    self.climbing = False
+                    self.on_ground = True
+                    self.jumps_used = 0
+            return
+
+        # 进入攀爬：按住上（且还没到顶），或站在梯顶按下（从平台上下梯）
+        if ladder is not None and ((up_held and self.y < ladder.top - 0.02)
+                                   or (down_held and self.y > ladder.bottom + 0.02)):
+            self.climbing = True
+            self.sliding = False
+            self.crouching = False
+            self.vy = 0.0
+            self.jump_buffer_t = 0.0
+
     # ------------------------------------------------------------------ 碰撞
     def _blocked_when_standing(self) -> bool:
         probe = Rect(self.x - self.WIDTH / 2, self.y, self.WIDTH, self.STAND_H)
@@ -235,6 +306,10 @@ class PlayerBody:
         return False
 
     def _move_and_collide(self, dx: float, dy: float) -> None:
+        self._move_horizontal(dx)
+        self._move_vertical(dy)
+
+    def _move_horizontal(self, dx: float) -> None:
         # 水平
         self.x += dx
         box = self.aabb()
@@ -247,6 +322,7 @@ class PlayerBody:
                 self.vx = 0.0
                 box = self.aabb()
 
+    def _move_vertical(self, dy: float) -> None:
         # 垂直
         prev_bottom = self.y
         self.y += dy
@@ -265,9 +341,10 @@ class PlayerBody:
                     self.vy = 0.0
                 box = self.aabb()
 
-        # 单向平台 / 浮空横梁：仅下落且上一帧脚底在顶面之上才落地。
-        # 这样从上方落下能稳稳站在梁顶，从侧面撞上仍只是水平阻挡，不会瞬移。
-        for p in self.level.platform_rects + self.level.low_wall_rects:
+        # 单向平台 / 浮空横梁 / one_way：仅下落且上一帧脚底在顶面之上才落地。
+        # 这样从上方落下能稳稳站在梁顶，从下方可穿过、从侧面不阻挡。
+        for p in (self.level.platform_rects + self.level.one_way_rects
+                  + self.level.low_wall_rects):
             if dy <= 0 and prev_bottom >= p.top - 0.02 and self.y <= p.top:
                 box = self.aabb()
                 if box.right > p.left and box.left < p.right and self.y < p.top:

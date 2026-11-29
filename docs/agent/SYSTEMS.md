@@ -3,7 +3,7 @@
 > 只读分析；批次 1：核心运行时。结论标注：[确认] 有代码依据 / [推测] 基于命名或结构 / [未知] 未找到。
 > 约束：每个系统最多读 1 个入口文件 + 3 个核心类/脚本；未覆盖部分见 `UNKNOWNS.md`。
 > M2 新增系统：Boss 见 `BOSS_SYSTEM.md`；界面布局/节奏纯音频化见 `UI_LAYOUT.md`（本文为历史快照）。
-> 现行补充：巡逻兵与 Boss 均具备视野锁定追击；巡逻兵追击到坑沿会停下、不主动坠坑；浮空横梁与平台均可从上方站立（单向平台语义，侧面不瞬移）；英歌少年被动「不灭之志」每秒回复最大生命 1%；背景暗化 15%；Boss 有护盾/破盾 5 秒眩晕/恢复满盾后递增齐射（1/2/3 颗、可见 360px），火球按可见区域旋转矩形判定并击飞玩家；障碍物改为伸缩地刺（普通地刺单图整图上下位移，伸出阶段伤害）与地面石墙（跳跃通过）；新增炸弹陷阱（玩家靠近触发引信→爆炸→烟尘，爆炸沿远离方向击飞并震屏，参数见 `level_segment.json.trap_tuning`）。镜头改为死区 + 指数阻尼跟随（朝向前瞻 200px、地形边界钳制），Boss 按 1.3/0.88/1.45x 自动变焦；震动只作用世界缓冲（平方衰减 + 微旋转 + 自动归零），HUD 固定；命中按判定分级停顿 100/70/40ms，受击整帧纯白闪 + 轻微击退，打击音每次随机 ±10% 变速变调。参数见 `data/camera.json` 与 `feel_params.json`，验收见 `tools/camera_feel_test.py`、`tools/camera_preview.py`。视差层提示词见 `docs/视差背景提示词指南.md`。详见 `BOSS_SYSTEM.md` 与 `tools/boss_shield_test.py`、`tools/obstacle_boss_test.py`、`tools/trap_test.py`。
+> 现行补充：巡逻兵与 Boss 均具备视野锁定追击；巡逻兵追击到坑沿会停下、不主动坠坑；浮空横梁与平台均可从上方站立（单向平台语义，侧面不瞬移）；英歌少年被动「不灭之志」每秒回复最大生命 1%；背景暗化 15%；Boss 有护盾/破盾 5 秒眩晕/恢复满盾后递增齐射（1/2/3 颗、可见 360px），火球按可见区域旋转矩形判定并击飞玩家；障碍物改为伸缩地刺（普通地刺单图整图上下位移，伸出阶段伤害）与地面石墙（跳跃通过）；新增炸弹陷阱（玩家靠近触发引信→爆炸→烟尘，爆炸沿远离方向击飞并震屏，参数见 `level_segment.json.trap_tuning`）。关卡支持 schema v2 分区（`zones/gates/ladders/one_way`），非活动 zone 冻结、过门相机边界 0.2s 插值；`one_way` 只能从上方站立，木梯可上下攀爬、跳跃跃离。镜头改为死区 + 指数阻尼跟随（朝向前瞻 200px、地形边界钳制），Boss 按 1.3/0.88/1.45x 自动变焦；震动只作用世界缓冲（平方衰减 + 微旋转 + 自动归零），HUD 固定；命中按判定分级停顿 100/70/40ms，受击整帧纯白闪 + 轻微击退，打击音每次随机 ±10% 变速变调。参数见 `data/camera.json` 与 `feel_params.json`，验收见 `tools/camera_feel_test.py`、`tools/camera_preview.py`、`tools/zone_test.py`。视差层提示词见 `docs/视差背景提示词指南.md`。详见 `BOSS_SYSTEM.md` 与 `tools/boss_shield_test.py`、`tools/obstacle_boss_test.py`、`tools/trap_test.py`。
 
 ### 运行时主循环与装配
 
@@ -95,21 +95,22 @@
 
 ### 关卡/场景加载
 
-- 职责：从单一 JSON 构建世界边界、地面/平台/矮墙/陷阱矩形与敌人列表。
-- 入口：`Game.__init__`（app.py:56）创建 `Level`；`Level.__init__`（level.py:137）读取 `DATA.level`；`Data._load` 在 config.py:39。
-- 核心类与方法：`Level`（level.py:136；`__init__` L137、`reset` L157、`total_enemies` L161、`killed_enemies` L165）；`Data`（config.py:44；`_load` L39）；`Game.restart`（app.py:144）
-- 加载方式：启动时一次性 `_load("level_segment.json")`（config.py:50），`Level` 取 `world/solids/hazards/low_walls/enemies`；没有按关卡 id 动态加载，也没有场景切换。[确认]
-- 关卡切换：不存在；`restart(full=True)` 仅重置同一赛段的敌人/音乐/判定/鼓劲（app.py:144-150）；到达 `goal_x` 只把 `Game.state` 置为 `cleared`（app.py:371），不加载下一关。[确认]
-- 数据流：`level_segment.json` → `DATA.level` → `Level` 构造 `Rect` → `PlayerBody._move_and_collide` 消费 `solid_rects/platform_rects`；`hazard_rects` 由 `Game._step` 判伤（app.py:353-359）；`goal_x` 触发结算。[确认]
-- 数据差异：`level_segment.json` 的 `pixels_per_unit=40` 未被代码使用，实际为 `config.PIXELS_PER_UNIT=80`（config.py:8）；`view_width/height` 是否被 HUD 使用 [未知]（hud.py 未读）。[确认/未知]
-- 扩展点：新增 L2/L3 需增加 JSON 并改造 `Data`/`Level` 支持按 id 加载；当前仅支持默认 `level_segment.json`。[确认]
-- 状态：[确认] 单赛段 M0-1 + 段末 Boss 竞技场；多关卡场景仍未实现。Boss 触发与通关条件见 `BOSS_SYSTEM.md`
+- 职责：按关卡索引构建世界边界、地面/平台/单向平台/矮墙/陷阱/梯子/敌人列表，并按 `zones` 做激活与相机分区。
+- 入口：`Game.__init__`（app.py）创建 `Level`；`Data.__init__` 读 `levels.json` 并把每份关卡数据加载进 `DATA.levels`；`Game._apply_level` 切换关卡，`Game.restart(full=True)` 重置。
+- 核心类与方法：`Level`（level.py；`__init__` / `reset` / `update_traps` / `update_zone` / `is_active` / `ladder_at` / `engage_boss`）、`Zone` / `Gate`（level.py 顶部 dataclass）；`Camera.set_bounds` / `set_zone_bounds`（hud.py）。
+- 加载方式：`levels.json` 登记 `id/name/file/unlocked`，启动时全部读入 `DATA.levels`；`Level` 取 `world/solids/hazards/low_walls/ladders/enemies/zones/gates`。新增关卡只加 JSON + 登记，不改代码。[确认]
+- 关卡切换：`_apply_level(index)` 整体替换 `Level` 实例，菜单「选择关卡」调用后 `restart(full=True)`；到达 `goal_x` 只把 `Game.state` 置 `cleared`，不自动加载下一关。[确认]
+- 数据流：关卡 JSON → `DATA.levels[i]` → `Level` 构造 `Rect` → `PlayerBody._move_and_collide` 消费 `solid_rects/platform_rects/one_way_rects`；`hazard_rects` 与炸弹由 `Game._step`/`update_traps` 判伤；`goal_x` 触发结算。[确认]
+- 分区（schema v2）：`zones` 定义 `bounds`（激活范围）与 `cam_bounds`（相机钳制，向相邻段外扩以形成重叠区）；`gates` 记录门；`update_zone(x)` 切当前段并维护 `active_zones`；非活动 zone 的敌人/炸弹在 `Game._step` 与 `update_traps` 中冻结。无 `zones` 的旧关卡行为完全不变。[确认]
+- 地形扩展：`solid.kind="one_way"` 只从上方可站、下方可穿、侧面不挡；`ladders` 为 `{x,y,w,h}`，`PlayerBody` 在重叠时按上下攀爬、爬梯时不接受横向输入、跳跃可跃离。[确认]
+- 数据差异：`level_segment.json` 的 `pixels_per_unit=40` 未被代码使用，实际为 `config.PIXELS_PER_UNIT=80`；`view_width/height` 未被代码读取。[确认/未知]
+- 状态：[确认] M0-1（v1 单段）与 M1-1（v2 三段：广场/窄巷/屋顶）两关；M1-1 的窄巷 49.5–62 为深坑，必须抓梯上挑台通过。验收：`tools/zone_test.py`、`tools/zone_preview.py`。Boss 触发与通关见 `BOSS_SYSTEM.md`。
 
 > 批次 3：物品/背包/任务、存档/设置/本地化、物理/碰撞/寻路、网络/多人（只读）。
 
 ### 物品/背包/任务
 
-- 职责：本项目无此系统；M0 仅有单赛段动作闯关，没有物品、背包、任务的数据表或代码。[确认]
+- 职责：本项目无此系统；当前仍只有动作闯关，没有物品、背包、任务的数据表或代码（Phase 3/4 规划见 `docs/设计文档/地图与装备系统设计方案.md`）。[确认]
 - 入口：无。
 - 核心类与方法：无。
 - 依赖：无。

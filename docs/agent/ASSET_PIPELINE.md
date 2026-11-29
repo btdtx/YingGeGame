@@ -10,7 +10,7 @@
 
 | 资源类型 | 位置 | 形式 / 数量 | 说明 |
 | --- | --- | --- | --- |
-| 场景 | 无场景文件 | 0 | `drumbeat/data/level_segment.json` 描述单赛段世界、地形与敌人 |
+| 场景 | 无场景文件 | 0 | `drumbeat/data/level_segment.json`（v1 单段）与 `level_m1.json`（v2 三段）分别描述世界、地形、分区与敌人 |
 | Prefab / 蓝图 | 无 | 0 | 对象由 `level.py` 的 `Level` / `Enemy` 在运行时构造 |
 | 角色贴图 | `drumbeat-m0/assets/characters/player/` | PNG × 70 | `run_r_0..23` / `run_l_0..23`（全新跑动，左右各 24 帧）、11.25 待机/下蹲/蹲攻 13 帧、`jump`/`charge`/`death`、早期 `run_0..5`（已弃用保留）、3 张预览图 |
 | 敌人贴图 | `drumbeat-m0/assets/characters/enemy/` | PNG × 8 | `idle`、`walk`、`attack1`、`attack2`、`block`、`defeat_0..2` |
@@ -41,7 +41,8 @@
 | `drumbeat/data/beat_tables.json` | JSON | `tables.{slow,mid,fast,extreme}.events[beat/sub/inst/judge]`、`notation_legend` | `Data.beat`（config.py:47） | `tempo._schedule` / `Data.events_for` |
 | `drumbeat/data/frame_data.json` | JSON | `reference_fps`、`attacks[id/name/startup_f/active_f/recovery_f/damage/cancel_window_f/next]`；`dive` 另有 `aoe_radius_units` / `break_wall` | `Data.attacks`（config.py:67） | `combat.PlayerCombat` |
 | `drumbeat/data/feel_params.json` | JSON | `motion`、`assist`、`combat`、`judgement`、`drum_energy` 五组数值 | `Data` 字段（config.py:68-72） | `motion` / `combat` / `judgement` / `energy` / F2 面板 |
-| `drumbeat/data/level_segment.json` | JSON | `id/name/tempo_span`、`world`、`solids[kind=ground/platform]`、`hazards`、`low_walls`、`enemies[type/x/patrol_left/patrol_right]` | `Data.level`（config.py:50） | `level.Level` |
+| `drumbeat/data/level_segment.json` | JSON | `id/name/tempo_span`、`world`、`solids[kind=ground/platform]`、`hazards`、`low_walls`、`enemies[type/x/patrol_left/patrol_right]`、`trap_tuning`（v1 单段关卡） | `Data.levels`（config.py） | `level.Level` |
+| `drumbeat/data/level_m1.json` | JSON | 在 v1 字段上增加 `schema:2`、`zones`、`gates`、`ladders`、`solids[kind=one_way]`、`boss_trigger_x/boss_spawn_x`（M1-1 三段关卡） | `Data.levels`（config.py） | `level.Level` / `Camera` |
 | `drumbeat-m0/assets/manifest.json` | JSON | `target_char_height=149`、`recommended_pixels_per_unit=80`、`tolerance=80`、`palette`、`palette_dark`、`assets[source/output/category/native_size/final_size/state/frame/scale_1/]` | 无代码读取 | 仅供人工/素材流程查阅 |
 | `playtest_log.csv` / `playtest_summary.csv` | CSV | 判定记录与汇总指标 | `Game._export_log` 写出（app.py:437） | 人工/外部分析；代码不读回 |
 
