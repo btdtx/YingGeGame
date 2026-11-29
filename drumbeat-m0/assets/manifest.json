@@ -901,6 +901,90 @@
         176
       ],
       "state": "crouch_atk_2"
+    },
+    {
+      "source": "陷阱/伸缩地刺/伸缩地刺 (1).jpeg",
+      "output": "environment/spike_0.png",
+      "category": "environment",
+      "native_size": [
+        1472,
+        1008
+      ],
+      "final_size": [
+        220,
+        151
+      ],
+      "state": "spike_0"
+    },
+    {
+      "source": "陷阱/伸缩地刺/伸缩地刺 (2).jpeg",
+      "output": "environment/spike_1.png",
+      "category": "environment",
+      "native_size": [
+        1429,
+        478
+      ],
+      "final_size": [
+        220,
+        74
+      ],
+      "state": "spike_1"
+    },
+    {
+      "source": "陷阱/伸缩地刺/伸缩地刺 (3).jpeg",
+      "output": "environment/spike_2.png",
+      "category": "environment",
+      "native_size": [
+        1429,
+        588
+      ],
+      "final_size": [
+        220,
+        91
+      ],
+      "state": "spike_2"
+    },
+    {
+      "source": "陷阱/伸缩地刺/伸缩地刺 (4).jpeg",
+      "output": "environment/spike_3.png",
+      "category": "environment",
+      "native_size": [
+        1430,
+        480
+      ],
+      "final_size": [
+        220,
+        74
+      ],
+      "state": "spike_3"
+    },
+    {
+      "source": "陷阱/伸缩地刺/伸缩地刺 (5).jpeg",
+      "output": "environment/spike_4.png",
+      "category": "environment",
+      "native_size": [
+        1430,
+        466
+      ],
+      "final_size": [
+        220,
+        72
+      ],
+      "state": "spike_4"
+    },
+    {
+      "source": "路障/石墙.jpeg",
+      "output": "environment/stone_wall.png",
+      "category": "environment",
+      "native_size": [
+        1829,
+        572
+      ],
+      "final_size": [
+        256,
+        80
+      ],
+      "state": "stone_wall"
     }
   ]
 }

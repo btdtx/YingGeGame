@@ -11,11 +11,13 @@
   },
   "shield": {
     "ratio_of_hp": 0.05,
-    "break_stun_s": 10.0,
+    "break_stun_s": 5.0,
+    "restore_after_stun": true,
+    "max_hunter_fireballs": 3,
     "hunter_fireball_damage_mult": 2.0,
-    "hunter_fireball_render_px": 500,
+    "hunter_fireball_render_px": 360,
     "hunter_fireball_radius_units": 0.75,
-    "note": "护盾 = 最大生命 1/20；伤害先扣护盾，击破后眩晕 10 秒且不再恢复；眩晕结束立刻蓄力锁定玩家，1 秒后发射巨型火球（可见火焰 500px，伤害 2 倍）"
+    "note": "护盾 = 最大生命 1/20；伤害先扣护盾，击破后眩晕 5 秒；眩晕结束立即恢复满盾并朝玩家当前位置发射巨型火球（可见 360px、伤害 2 倍），数量按累计破盾次数 1/2/3 递增并封顶 3 颗，直接发射不再蓄力"
   },
   "phases": [
     {
@@ -48,10 +50,12 @@
   },
   "fireball": {
     "frames": 4, "durations_ms": [80, 80, 80, 80], "size_px": 128,
-    "spawn_guard_s": 0.05, "radius_units": 0.60, "render_px": 300,
+    "spawn_guard_s": 0.05, "radius_units": 0.60, "render_px": 180,
+    "sprite_visible_w": 57, "sprite_visible_h": 34,
+    "collision_length_ratio": 0.90, "collision_height_ratio": 0.80,
     "charge_s": 1.0, "charge_frame": 1, "spread_deg": 8.0,
     "life_s": 6.0, "reflect_speed_mult": 1.15, "vulnerable_to_parry": true,
-    "note": "使用去掉透明留白的紧凑火球素材（57x34px）；render_px 为可见火焰的最大维度：普通 300px、破盾巨型 500px（shield.hunter_fireball_render_px）。发射时按瞄准方向 (vx,vy) 计算角度旋转素材，中心到火球顶部的连线指向目标；反弹后角度随 new vx 重算"
+    "note": "使用去掉透明留白的紧凑火球素材（57x34px）；render_px 为可见火焰的最大维度：普通 180px、破盾巨型 360px（shield.hunter_fireball_render_px）。碰撞按可见区域旋转矩形（长度/高度的 90%/80%）判定，不再用小圆半径。发射时按瞄准方向 (vx,vy) 计算角度旋转素材，中心到火球顶部的连线指向目标；反弹后角度随 new vx 重算"
   },
   "reflect": {
     "perfect": { "damage": 30.0, "stun_s": 0.6, "energy": 50.0 },

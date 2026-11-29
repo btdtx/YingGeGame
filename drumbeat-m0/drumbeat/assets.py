@@ -75,6 +75,11 @@ ENV_FILES = {
     "fore4": "前景层_4.png",
     "ground": "ground_tile.png",
 }
+# 新增陷阱 / 路障：伸缩地刺 5 帧 + 祠堂石墙
+TRAP_FILES = {
+    "spike": ["spike_0.png", "spike_1.png", "spike_2.png", "spike_3.png", "spike_4.png"],
+    "stone_wall": ["stone_wall.png"],
+}
 UI_FILES = {"win": "win.png", "win_alt": "win_alt.png", "lose": "lose.png", "title": "title.png"}
 
 # 灯笼魇 Boss：动作名 → 帧数（文件名形如 idle_01.png）
@@ -125,6 +130,9 @@ class Assets:
                 self._load(f"characters/enemy/{f}")
         for name in ENV_FILES.values():
             self._load(f"environment/{name}")
+        for files in TRAP_FILES.values():
+            for f in files:
+                self._load(f"environment/{f}")
         for name in UI_FILES.values():
             self._load(f"ui/{name}")
         for action, count in BOSS_FILES.items():
@@ -155,6 +163,12 @@ class Assets:
     def env(self, key: str):
         name = ENV_FILES.get(key)
         return self._raw.get(f"environment/{name}") if name else None
+
+    def trap(self, key: str, frame: int = 0):
+        files = TRAP_FILES.get(key)
+        if not files:
+            return None
+        return self._raw.get(f"environment/{files[frame % len(files)]}")
 
     def ui(self, key: str):
         name = UI_FILES.get(key)

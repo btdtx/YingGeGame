@@ -14,7 +14,7 @@
 | Prefab / 蓝图 | 无 | 0 | 对象由 `level.py` 的 `Level` / `Enemy` 在运行时构造 |
 | 角色贴图 | `drumbeat-m0/assets/characters/player/` | PNG × 7 | `run_0..3`、`jump`、`charge`、`death` |
 | 敌人贴图 | `drumbeat-m0/assets/characters/enemy/` | PNG × 8 | `idle`、`walk`、`attack1`、`attack2`、`block`、`defeat_0..2` |
-| 环境贴图 | `drumbeat-m0/assets/environment/` | PNG × 13 | 天空、云朵、远景层、中景、前景层、地面砖 |
+| 环境贴图 | `drumbeat-m0/assets/environment/` | PNG × 19 | 天空、云朵、远景层、中景、前景层、地面砖；新增 `spike_0..4`（伸缩地刺 5 帧）与 `stone_wall`（祠堂石墙） |
 | UI 贴图 | `drumbeat-m0/assets/ui/` | PNG × 3 | `win`、`win_alt`、`lose` |
 | 模型 | 无 | 0 | 2D 像素游戏，不使用模型文件 |
 | 音频 | 无音频文件 | 0 | `synth.py` 运行时程序化合成锣鼓与反馈音 |
@@ -79,7 +79,7 @@
 | --- | --- | --- |
 | `drumbeat-m0/assets/characters/player/*.png` | PNG × 7 | `assets.py:17` `PLAYER_FILES` → `Assets.player()` → HUD |
 | `drumbeat-m0/assets/characters/enemy/*.png` | PNG × 8 | `assets.py:23` `ENEMY_FILES` → `Assets.enemy()` → HUD |
-| `drumbeat-m0/assets/environment/*.png` | PNG × 13 | `assets.py:31` `ENV_FILES` → `Assets.env()` → HUD 视差层；`远景层_1..4` 当前未启用（T4-2 视觉验收未通过，保留中景，见 U-11） |
+| `drumbeat-m0/assets/environment/*.png` | PNG × 19 | `assets.py` `ENV_FILES` → `Assets.env()` → HUD 视差层；`TRAP_FILES` → `Assets.trap()` → `_draw_spikes` / `_draw_obstacle`。`远景层_1..4` 当前未启用（见 U-11） |
 | `drumbeat-m0/assets/ui/*.png` | PNG × 3 | `assets.py:46` `UI_FILES`；结算界面尚未接入（见《项目进度》） |
 | `drumbeat-m0/assets/_preview_*.png` | PNG × 3 | 无代码引用，素材预览图 |
 | `drumbeat-m0/assets/manifest.json` | JSON，约 12 KB | 无代码引用，素材元数据 |
@@ -92,9 +92,9 @@
 
 1. 玩家动作素材仅覆盖 run/jump/charge/death；`idle`、挥槌三段、凌空挥槌、劈山、对击、矮子步、抢步、受击、满堂彩均缺（见 README 与《待完成清单》）。[确认]
 2. 敌人缺 `hurt` / `stun` 帧；`hurt` 目前用叠色闪红代替。[确认]
-3. 障碍物与 HUD 素材缺失，当前由 `hud.py` 程序化绘制。[确认]
+3. 障碍物素材已补齐：`art-source/陷阱` 伸缩地刺 5 帧 + `art-source/路障/石墙.jpeg`，由 `tools/make_trap_frames.py` 生成游戏资源；HUD 部分面板仍为程序化绘制。[确认]
 4. 无音频素材，四档锣鼓全部由 `synth.py` 合成。[确认]
-5. 资源处理流程不可复现：`art-source/picture → assets` 的脚本未入库，只有 `manifest.json` 记录参数（`build_assets.py` 尚未实现）。[确认]
+5. 11.25 角色帧与陷阱/路障已有入库生成脚本（`tools/make_1125_frames.py`、`tools/make_trap_frames.py`）；`art-source/picture` 的早期素材处理脚本仍未入库（`build_assets.py` 未实现）。[确认]
 6. `manifest.json` 未被代码读取，修改它不会影响游戏。[确认]
 7. 版本号 0.1.0 未写入 exe 元数据，发布物无法从文件名区分版本。[确认]
 8. 无 CI，合并/发布前只能依赖本地 `python tools/smoke_test.py` 验收。[确认]

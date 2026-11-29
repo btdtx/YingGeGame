@@ -6,6 +6,8 @@ consumed_by_ground / offscreen，终态从活动列表移除。
 关键规则：
 - 同帧优先级 弹反 > 落地 > 命中玩家（弹反在输入阶段先行结算）
 - 落地立即销毁：不弹跳、不二次伤害、不进入弹反队列
+- 命中判定以可见火焰对应的有向矩形为准（见 visible_box / overlaps_visible），
+  不再用远小于画面的圆半径；玩家命中后立即受伤并被击飞
 - 擦弹：玩家处于无敌 / 抢步时穿过不销毁、不伤害，每个火球只记一次
 """
 from __future__ import annotations
@@ -13,7 +15,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from .config import DATA
+from .config import DATA, PIXELS_PER_UNIT
 from .motion import Rect
 
 
@@ -70,9 +72,43 @@ class Fireball:
         """生成保护帧内不可弹反，避免贴脸秒反。"""
         return self.owner == "boss" and self.state == "flying" and self.guard <= 0.0
 
+    def visible_box(self) -> tuple[float, float, float, float, float]:
+        """可见火焰对应的有向矩形（世界单位）。
+
+        紧凑素材亮头朝 +x，按弹道角旋转。长度/高度按可见区域的 90%/80% 取，
+        避开缩放后的透明边角；比旧的小圆半径更贴近玩家实际看到的范围。
+        """
+        cfg = self.cfg
+        w_px = self.render_px * float(cfg.get("collision_length_ratio", 0.90))
+        h_px = (self.render_px
+                * float(cfg.get("sprite_visible_h", 34)) / float(cfg.get("sprite_visible_w", 57))
+                * float(cfg.get("collision_height_ratio", 0.80)))
+        hw = max(0.05, w_px / (2.0 * PIXELS_PER_UNIT))
+        hh = max(0.05, h_px / (2.0 * PIXELS_PER_UNIT))
+        return self.x, self.y, hw, hh, math.atan2(self.vy, self.vx)
+
     def aabb(self) -> Rect:
-        r = self.radius
-        return Rect(self.x - r, self.y - r, r * 2, r * 2)
+        """覆盖可见有向矩形的外接盒，用于地面/平台/首领的粗筛。"""
+        cx, cy, hw, hh, ang = self.visible_box()
+        ca, sa = abs(math.cos(ang)), abs(math.sin(ang))
+        ex = ca * hw + sa * hh
+        ey = sa * hw + ca * hh
+        return Rect(cx - ex, cy - ey, ex * 2.0, ey * 2.0)
+
+    def overlaps_visible(self, target: Rect) -> bool:
+        """可见有向矩形与轴对齐目标（玩家 AABB）的 SAT 精确相交。"""
+        cx, cy, hw, hh, ang = self.visible_box()
+        ux, uy = math.cos(ang), math.sin(ang)      # 沿弹道方向
+        vx, vy = -uy, ux                           # 垂直弹道方向
+        tx, ty = target.x + target.w / 2.0, target.y + target.h / 2.0
+        dx, dy = tx - cx, ty - cy
+        thw, thh = target.w / 2.0, target.h / 2.0
+        for ax, ay in ((1.0, 0.0), (0.0, 1.0), (ux, uy), (vx, vy)):
+            r_fb = hw * abs(ax * ux + ay * uy) + hh * abs(ax * vx + ay * vy)
+            r_t = thw * abs(ax) + thh * abs(ay)
+            if abs(dx * ax + dy * ay) > r_fb + r_t:
+                return False
+        return True
 
     # ------------------------------------------------------------------ 反弹
     def reflect(self, grade: str) -> dict:
@@ -147,8 +183,8 @@ class Fireball:
                     ev.update(self.consume("hit_boss"))
             return ev
 
-        # 敌方火球：玩家无敌时擦弹穿过，否则命中
-        if box.overlaps(player.aabb()):
+        # 敌方火球：按可见火焰区域判定；玩家无敌时擦弹穿过，否则命中
+        if self.overlaps_visible(player.aabb()):
             if player.invincible:
                 if not self.grazed:
                     self.grazed = True

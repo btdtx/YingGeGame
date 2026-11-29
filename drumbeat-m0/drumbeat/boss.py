@@ -38,11 +38,13 @@ class Boss:
         self.name = cfg["name"]
         self.max_hp = float(cfg["hp"])
         self.hp = self.max_hp
-        # 护盾：最大生命的 1/20，先于生命消耗；击破后眩晕且永不恢复
+        # 护盾：最大生命的 1/20，先于生命消耗；破盾眩晕结束后恢复满盾并齐射
         sh = cfg["shield"]
         self.max_shield = self.max_hp * float(sh["ratio_of_hp"])
         self.shield = self.max_shield
         self.shield_broken = False
+        self.shield_break_count = 0         # 累计破盾次数，决定恢复后齐射数量（1/2/3）
+        self._hunter_count = 1
         self._hunter_pending = False        # 眩晕结束后是否触发巨型火球追猎
         self._hunter_cast = False           # 当前 cast 是否为追猎大火球
         self.dead = False
@@ -261,8 +263,10 @@ class Boss:
             ev["shield_hit"] = absorbed
             if self.shield <= 0.0:
                 self.shield_broken = True
+                self.shield_break_count += 1
                 shield_broken_now = True
                 ev["shield_break"] = True
+                ev["shield_break_count"] = self.shield_break_count
                 # 溢出伤害仍然结算到生命，但不改变即将进入的眩晕
                 self.hp = max(0.0, self.hp - (applied - absorbed))
         else:
@@ -320,7 +324,7 @@ class Boss:
         self.pattern_i = 0
 
     # ------------------------------------------------------------------ 招式
-    def _start_action(self, name: str, t: float, player=None) -> dict:
+    def _start_action(self, name: str, t: float, player=None, instant: bool = False) -> dict:
         if name not in ("fly", "claw", "cast"):
             name = "idle"
         self.state = f"{name}_startup" if name in ("claw", "cast") else name
@@ -336,12 +340,15 @@ class Boss:
             hit_idx = max(1, int(_ATTACK_FRAMES[name]))
             self.startup_s = sum(meta["durations_ms"][:hit_idx - 1]) / 1000.0
             if name == "cast":
-                # 起手瞬间锁定玩家当前坐标；1 秒蓄力期间不更新，也不发射
+                # 起手瞬间锁定玩家当前坐标；普通吐弹有 1 秒蓄力，破盾齐射为瞬发
                 self._lock_x = float(player.x) if player is not None else self.x - 4.0
                 self._lock_y = float(player.y) if player is not None else self.y
-                self.startup_s = float(self.cfg["fireball"]["charge_s"])
-                self._dim_target = 1.0
-                ev["dim_start"] = True
+                if instant:
+                    self.startup_s = 0.0
+                else:
+                    self.startup_s = float(self.cfg["fireball"]["charge_s"])
+                    self._dim_target = 1.0
+                    ev["dim_start"] = True
         else:
             self.startup_s = 0.0
             if name == "idle":
@@ -377,18 +384,26 @@ class Boss:
             base_angle = math.atan2(ty - oy, tx - ox)
 
             if self._hunter_cast:
-                # 破盾追猎：单发巨型火球，伤害 2 倍、渲染放大到约 450px
+                # 破盾恢复后齐射：数量按累计破盾次数递增，最多 3 颗，
+                # 均朝眩晕结束时锁定的玩家位置，伤害 2 倍、可见 360px。
                 sh = cfg["shield"]
-                specs = [{
-                    "x": ox, "y": oy,
-                    "vx": math.cos(base_angle) * float(self.phase["fireball_speed"]),
-                    "vy": math.sin(base_angle) * float(self.phase["fireball_speed"]),
-                    "damage": float(self.phase["fireball_damage"]) * float(sh["hunter_fireball_damage_mult"]),
-                    "render_px": int(sh["hunter_fireball_render_px"]),
-                    "radius_units": float(sh["hunter_fireball_radius_units"]),
-                }]
+                n = max(1, min(int(sh["max_hunter_fireballs"]), int(self._hunter_count)))
+                spread = math.radians(float(cfg["fireball"]["spread_deg"]))
+                speed = float(self.phase["fireball_speed"])
+                specs = []
+                for i in range(n):
+                    angle = base_angle if n == 1 else base_angle + (i - (n - 1) / 2.0) * spread
+                    specs.append({
+                        "x": ox, "y": oy,
+                        "vx": math.cos(angle) * speed,
+                        "vy": math.sin(angle) * speed,
+                        "damage": float(self.phase["fireball_damage"]) * float(sh["hunter_fireball_damage_mult"]),
+                        "render_px": int(sh["hunter_fireball_render_px"]),
+                        "radius_units": float(sh["hunter_fireball_radius_units"]),
+                    })
                 ev["spawn_fireballs"] = specs
                 ev["hunter_fireball"] = True
+                ev["hunter_fireball_count"] = n
                 self._hunter_cast = False
                 return ev
 
@@ -452,10 +467,17 @@ class Boss:
             self._advance_anim(dt)
             if self.stun_t <= 0.0:
                 if self._hunter_pending:
-                    # 破盾眩晕结束：立刻蓄力锁定当前玩家，1 秒后喷射巨型火球
+                    # 破盾眩晕结束：恢复护盾，立即锁定玩家当前位置并瞬发齐射
+                    sh = self.cfg["shield"]
                     self._hunter_pending = False
+                    if sh.get("restore_after_stun", True):
+                        self.shield = self.max_shield
+                        self.shield_broken = False
+                        ev["shield_restored"] = True
+                    self._hunter_count = min(int(sh["max_hunter_fireballs"]),
+                                             max(1, int(self.shield_break_count)))
                     self._hunter_cast = True
-                    ev.update(self._start_action("cast", t, player))
+                    ev.update(self._start_action("cast", t, player, instant=True))
                     ev["hunter_cast"] = True
                 else:
                     self._back_to_idle()

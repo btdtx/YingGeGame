@@ -127,7 +127,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - `空格` —— 跳跃（支持二段跳）
 - `J` —— 攻击（**合拍判定的锚点按键**）
 - `L` 或 `Shift` —— 抢步
-- `S` —— 下蹲（低姿通过悬空横梁）；`S+J` —— 蹲姿挥槌（击飞小怪）
+- `S` —— 下蹲；`S+J` —— 蹲姿挥槌（击飞小怪）；地面石墙需跳跃通过
 - `F` —— 满堂彩（鼓劲满时可用）
 - `F1` —— 判定调试面板（Δt / 判定等级 / 连段 / BPM / 拍相位 / 音频延迟）
 - `F2` —— 手感参数面板（↑↓ 选择，←→ 调整，实时生效）
@@ -149,7 +149,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `tempo_layers.json` | 四档板式定义与分层离散切换规则 |
 | `beat_tables.json` | 各板式的锣鼓事件表与判定点位置 |
 | `frame_data.json` | 招式帧数据（startup / active / recovery / 取消窗口） |
-| `level_segment.json` | 关卡布局（地面、平台、陷阱、悬空横梁、敌人） |
+| `level_segment.json` | 关卡布局（地面、平台、陷阱、地面石墙、敌人） |
 
 关键约定（来自 ADR-001，勿随意改）：
 

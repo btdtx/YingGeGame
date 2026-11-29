@@ -90,15 +90,14 @@ def main() -> int:
             alive_near = any((not e.dead) and abs(p.x - e.x) < 1.5 for e in g.level.enemies)
             f.held = {"right": not alive_near}
 
-        # --- 移动决策：坑洞/尖刺起跳；悬空横梁下滑通过 ---
+        # --- 移动决策：坑洞/尖刺/地面石墙均起跳越过 ---
         pit_ahead = not _ground_at(g.level, p.x + 1.0)
+        wall_ahead = _low_wall_ahead(g.level, p.x)
         if p.on_ground and not p.sliding:
-            if pit_ahead or _hazard_ahead(g.level, p.x):
+            if pit_ahead or _hazard_ahead(g.level, p.x) or wall_ahead:
                 f.presses.append(Press("jump", t))
                 f.held["jump"] = True
                 jumps += 1
-        if (not pit_ahead) and _low_wall_ahead(g.level, p.x):
-            f.held["down"] = True
 
         # --- 攻击：优先反弹火球 > 对击弹反 > 踩判定点出招 ---
         want_attack = False

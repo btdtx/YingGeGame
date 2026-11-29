@@ -107,7 +107,7 @@ def main() -> int:
               f"angle={math.degrees(actual):.1f}°")
         check("大火球朝左下飞行", s["vx"] < 0 and s["vy"] < 0)
     check("火球碰撞半径增大", DATA.boss["fireball"]["radius_units"] >= 0.6)
-    check("火球可见尺寸 300px", DATA.boss["fireball"]["render_px"] == 300)
+    check("火球可见尺寸 180px", DATA.boss["fireball"]["render_px"] == 180)
 
     print("【3. 浮空障碍物不再瞬移】")
     g.restart(full=True)

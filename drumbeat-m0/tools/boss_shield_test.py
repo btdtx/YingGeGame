@@ -1,10 +1,10 @@
 """本轮六项改动的专项回归：
 
-1. 方向火球素材与尺寸（可见火焰 300px、巨型 500px、按弹道旋转）
+1. 方向火球素材与尺寸（可见火焰 180px、巨型 360px、按弹道旋转）
 2. 小怪坑洞边缘不坠坑
 3. 浮空障碍物（横梁 / 平台）可站立、侧面不瞬移
 4. 背景暗化 15%
-5. Boss 护盾 / 破盾眩晕 10s / 追猎巨型火球（2 倍伤害）
+5. Boss 护盾 / 破盾眩晕 5s 后恢复 / 递增齐射（1/2/3、2 倍伤害）
 6. 闪行光轨特效
 
 用法：python tools/boss_shield_test.py
@@ -30,6 +30,7 @@ from drumbeat.boss_art import (BOSS_RENDER_SCALE, contact_depth_px,  # noqa: E40
 from drumbeat.config import DATA, PIXELS_PER_UNIT  # noqa: E402
 from drumbeat.fireball import Fireball  # noqa: E402
 from drumbeat.level import Enemy  # noqa: E402
+from drumbeat.motion import Rect  # noqa: E402
 
 FIXED = 1.0 / 120.0
 FAILED = 0
@@ -61,15 +62,15 @@ def main() -> int:
     check("vx<0 自动取左向帧", left is not None and left is a.boss_fireball("left", 0))
     check("vx>0 自动取右向帧", right is not None and right is a.boss_fireball("right", 0))
     rp = int(DATA.boss["fireball"]["render_px"])
-    check("普通火球可见尺寸 300px", rp == 300, f"render_px={rp}")
+    check("普通火球可见尺寸 180px", rp == 180, f"render_px={rp}")
     hunter_rp = int(DATA.boss["shield"]["hunter_fireball_render_px"])
-    check("巨型火球可见尺寸 500px", hunter_rp == 500, f"render_px={hunter_rp}")
+    check("巨型火球可见尺寸 360px", hunter_rp == 360, f"render_px={hunter_rp}")
     check("紧凑火球帧加载（无透明留白）", a.boss_fireball_tight(0) is not None)
     # 直接测量紧凑帧渲染后 alpha>0 的可见边界，避免只校验配置数字
     pygame.init()
     pygame.display.set_mode((1, 1))
     tight = a.boss_fireball_tight(0)
-    for label, size, target in (("普通", rp, 300), ("巨型", hunter_rp, 500)):
+    for label, size, target in (("普通", rp, 180), ("巨型", hunter_rp, 360)):
         scale = size / max(tight.get_width(), tight.get_height())
         img = a.scaled(tight, max(1, int(round(tight.get_width() * scale))),
                        max(1, int(round(tight.get_height() * scale))))
@@ -148,47 +149,60 @@ def main() -> int:
     # 一次性打破护盾
     ev = b.take_damage(b.max_shield / 0.25 + 5.0, grade="perfect", source="attack")
     check("护盾击破事件", bool(ev.get("shield_break")))
-    check("破盾进入眩晕", b.state == "stun" and b.stun_t > 9.0, f"stun_t={b.stun_t:.2f}")
-    check("眩晕时长 10 秒", abs(b.stun_t - 10.0) < 1e-6)
-    check("护盾不恢复", b.shield == 0.0 and b.shield_broken)
-    # 眩晕结束后立刻追猎 cast
+    check("破盾进入眩晕", b.state == "stun" and b.stun_t > 4.8, f"stun_t={b.stun_t:.2f}")
+    check("眩晕时长 5 秒", abs(b.stun_t - 5.0) < 1e-6)
+    check("破盾计数为 1", b.shield_break_count == 1)
+
     p = g.player
     p.x, p.y = 50.0, 1.0
     b.x, b.y = 53.0, 2.6
-    for _ in range(int(10.0 / FIXED) + 10):
-        e2 = b.update(FIXED, p, 0.0)
-        if e2.get("hunter_cast"):
-            break
-    check("眩晕结束立刻蓄力追猎", b.state == "cast_startup" and b._hunter_cast,
-          b.state)
-    check("追猎起手锁定玩家坐标",
-          b._lock_x is not None and abs(b._lock_x - p.x) < 0.01,
-          f"lock_x={b._lock_x}")
-    check("追猎仍有 1 秒蓄力", abs(b.startup_s - 1.0) < 1e-6)
-    # 蓄力满前不发射
-    specs = []
-    for i in range(int(0.9 / FIXED)):
-        e3 = b.update(FIXED, p, 0.0)
-        if e3.get("spawn_fireballs"):
-            specs = e3["spawn_fireballs"]
-            break
-    check("蓄力期不提前发射", not specs)
-    # 满 1 秒发射
-    specs = []
-    for i in range(int(0.3 / FIXED)):
-        e3 = b.update(FIXED, p, 0.0)
-        if e3.get("spawn_fireballs"):
-            specs = e3["spawn_fireballs"]
-            break
-    check("满 1 秒发射巨型火球", len(specs) == 1, f"n={len(specs)}")
+
+    def fire_after_break() -> list[dict]:
+        restored = False
+        for _ in range(int(5.0 / FIXED) + 10):
+            e2 = b.update(FIXED, p, 0.0)
+            if e2.get("shield_restored"):
+                restored = True
+            if e2.get("hunter_cast"):
+                break
+        check("眩晕结束恢复满盾", restored and b.shield == b.max_shield and not b.shield_broken,
+              f"shield={b.shield:.2f}")
+        check("恢复后立即瞬发（无 1 秒蓄力）", b.state == "cast_startup" and abs(b.startup_s) < 1e-6)
+        check("齐射锁定玩家当前位置",
+              b._lock_x is not None and abs(b._lock_x - p.x) < 0.01,
+              f"lock_x={b._lock_x}")
+        specs: list[dict] = []
+        for _ in range(int(0.12 / FIXED)):
+            e3 = b.update(FIXED, p, 0.0)
+            if e3.get("spawn_fireballs"):
+                specs = e3["spawn_fireballs"]
+                break
+        return specs
+
+    specs = fire_after_break()
+    check("第 1 次破盾发 1 颗巨型火球", len(specs) == 1, f"n={len(specs)}")
     if specs:
         sp = specs[0]
         base = float(b.phase["fireball_damage"])
         check("巨型火球伤害 2 倍", abs(sp["damage"] - base * 2.0) < 1e-6,
               f"dmg={sp['damage']}, base={base}")
-        check("巨型火球渲染 500px", sp["render_px"] == 500)
+        check("巨型火球渲染 360px", sp["render_px"] == 360)
         check("巨型火球半径放大", sp["radius_units"] > DATA.boss["fireball"]["radius_units"])
-    check("护盾不因时间恢复", b.shield == 0.0)
+
+    # 第 2 / 3 次破盾：数量递增并封顶 3
+    for expected in (2, 3, 3):
+        b.take_damage(b.max_shield / 0.25 + 2.0, grade="perfect", source="attack")
+        got = fire_after_break()
+        check(f"第 {b.shield_break_count} 次破盾发 {expected} 颗", len(got) == expected,
+              f"n={len(got)}")
+
+    # 可见区域碰撞：大于旧小圆半径，且与旋转方向一致
+    fb = Fireball(0.0, 0.0, 6.0, 0.0, 10.0)
+    box = fb.aabb()
+    check("普通火球可见碰撞盒宽于旧圆直径", box.w > fb.radius * 2.0,
+          f"box={box.w:.2f}, radius={fb.radius}")
+    check("可见区域命中判定", fb.overlaps_visible(Rect(fb.x + 0.5, fb.y - 0.2, 0.4, 1.0)))
+    check("远处目标不误命中", not fb.overlaps_visible(Rect(10.0, 0.0, 0.4, 1.0)))
 
     print("【6. 闪行光轨特效】")
     g = make_game()

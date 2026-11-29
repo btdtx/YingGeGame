@@ -566,6 +566,7 @@ class Game:
             return
 
         self.elapsed += dt
+        self.level.update_traps(dt)      # 地刺动画与伤害帧同步
         p = self.player
         held = self.inputs.frame.held
         dir_x = (1.0 if held.get("right") else 0.0) - (1.0 if held.get("left") else 0.0)
@@ -594,9 +595,10 @@ class Game:
 
         # 陷阱
         box = p.aabb()
-        for hz in self.level.hazard_rects:
-            if box.overlaps(hz):
-                self._hurt_player(15.0, t, "尖刺")
+        if self.level.spike_active:      # 刺收起时不造成伤害
+            for hz in self.level.hazard_rects:
+                if box.overlaps(hz):
+                    self._hurt_player(15.0, t, "尖刺")
 
         # Boss 触发与更新
         if not self.level.boss_engaged and p.x >= self.level.boss_trigger_x:
@@ -619,7 +621,12 @@ class Game:
         for fb in list(self.level.fireballs):
             f_ev = fb.update(dt, self.level, p, t)
             if f_ev.get("hit_player"):
-                self._hurt_player(f_ev["hit_player"], t, "焰弹")
+                c = DATA.combat
+                direction = 1.0 if fb.vx >= 0.0 else -1.0
+                self._hurt_player(
+                    f_ev["hit_player"], t, "焰弹",
+                    launch=(direction * float(c["fireball_launch_vx"]),
+                            float(c["fireball_launch_vy"])))
             if f_ev.get("graze"):
                 self.energy.add_graze()
                 self._say("擦弹 +5", 0.5)
@@ -656,13 +663,23 @@ class Game:
             self.state = "cleared"
 
     # ------------------------------------------------------------------ 受击 / Boss 反馈
-    def _hurt_player(self, amount: float, t: float, label: str) -> None:
-        """统一受击入口：扣血、击退、闪白、hitstop、受击加鼓劲。"""
+    def _hurt_player(self, amount: float, t: float, label: str,
+                     launch: tuple[float, float] | None = None) -> None:
+        """统一受击入口：扣血、击退、闪白、hitstop、受击加鼓劲。
+
+        launch 非空时用给定的（水平、上抛）速度击飞，供火球命中使用。
+        """
         p = self.player
         if not p.take_damage(float(amount)):
             return                      # 无敌 / 死亡：不扣血、不加鼓劲
         cfg = DATA.boss["combat"]
-        p.vx += (-cfg["hurt_knockback"] if p.facing > 0 else cfg["hurt_knockback"])
+        if launch is not None:
+            p.vx = float(launch[0])
+            p.vy = max(p.vy, float(launch[1]))
+            p.on_ground = False
+            p.jumps_used = max(p.jumps_used, 1)
+        else:
+            p.vx += (-cfg["hurt_knockback"] if p.facing > 0 else cfg["hurt_knockback"])
         p.hurt_flash_t = float(cfg["hurt_flash_s"])
         self.hitstop_t = max(self.hitstop_t, float(cfg["hurt_hitstop_ms"]) / 1000.0)
         self.energy.add_hurt()
@@ -690,7 +707,10 @@ class Game:
             self._say("灯火已熄", 2.0)
             self.audio.schedule(t, self.bank.feedback["parry"], 0.9)
         if ev.get("shield_break"):
-            self._say("护盾击破！灯笼魇眩晕 10 秒", 2.0, WHITE)
+            stun = float(DATA.boss["shield"]["break_stun_s"])
+            self._say(f"护盾击破！灯笼魇眩晕 {stun:.0f} 秒", 2.0, WHITE)
+        if ev.get("shield_restored"):
+            self._say("灯笼魇 · 护盾重燃", 1.2, WHITE)
         elif ev.get("shield_hit") and ev.get("boss_damage"):
             self._say("白灯护体", 0.4, WHITE)
         elif ev.get("boss_damage") and ev.get("guarded"):

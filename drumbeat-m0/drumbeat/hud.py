@@ -323,9 +323,9 @@ class Renderer:
 
         self._draw_tiled_solids(surf, level.ground_rects + level.platform_rects)
         for r in level.low_wall_rects:
-            self._rect(surf, r.x, r.y, r.w, r.h, (120, 44, 40), (190, 70, 60))
+            self._draw_obstacle(surf, r)
         for r in level.hazard_rects:
-            self._draw_spikes(surf, r)
+            self._draw_spikes(surf, r, level)
 
         # 终点
         gx, gy = self.cam.to_screen(level.goal_x, 0.0)
@@ -534,14 +534,41 @@ class Renderer:
         pygame.draw.rect(surf, fill, pygame.Rect(x, y, int(ww * PIXELS_PER_UNIT), int(wh * PIXELS_PER_UNIT)))
         pygame.draw.rect(surf, edge, pygame.Rect(x, y, int(ww * PIXELS_PER_UNIT), int(wh * PIXELS_PER_UNIT)), 2)
 
-    def _draw_spikes(self, surf, r) -> None:
-        n = max(2, int(r.w / 0.4))
-        step = r.w / n
-        for i in range(n):
-            x0, y0 = self.cam.to_screen(r.x + i * step, r.y)
-            x1, y1 = self.cam.to_screen(r.x + (i + 0.5) * step, r.y + r.h)
-            x2, y2 = self.cam.to_screen(r.x + (i + 1) * step, r.y)
-            pygame.draw.polygon(surf, ORANGE, [(x0, y0), (x1, y1), (x2, y2)])
+    def _draw_spikes(self, surf, r, level) -> None:
+        """伸缩地刺：5 帧素材按关卡动画帧绘制，刺收起时只留金属底座。"""
+        spr = self.assets.trap("spike", getattr(level, "spike_frame", 2))
+        if spr is None:
+            # 缺图回退：保留原三角形提示，避免陷阱不可见
+            n = max(2, int(r.w / 0.4))
+            step = r.w / n
+            for i in range(n):
+                x0, y0 = self.cam.to_screen(r.x + i * step, r.y)
+                x1, y1 = self.cam.to_screen(r.x + (i + 0.5) * step, r.y + r.h)
+                x2, y2 = self.cam.to_screen(r.x + (i + 1) * step, r.y)
+                pygame.draw.polygon(surf, ORANGE, [(x0, y0), (x1, y1), (x2, y2)])
+            return
+        x, bottom = self.cam.to_screen(r.x, r.y)
+        w = max(4, int(round(r.w * PIXELS_PER_UNIT)))
+        h = max(4, int(round(spr.get_height() * w / max(1, spr.get_width()))))
+        img = self.assets.scaled(spr, w, h)
+        surf.blit(img, img.get_rect(midbottom=(x + w // 2, bottom)))
+
+    def _draw_obstacle(self, surf, r) -> None:
+        """祠堂石墙：按碰撞矩形宽度平铺贴图，视觉与地面碰撞盒一致。"""
+        spr = self.assets.trap("stone_wall", 0)
+        if spr is None:
+            self._rect(surf, r.x, r.y, r.w, r.h, (120, 44, 40), (190, 70, 60))
+            return
+        x, bottom = self.cam.to_screen(r.x, r.y)
+        w = max(4, int(round(r.w * PIXELS_PER_UNIT)))
+        h = max(4, int(round(r.h * PIXELS_PER_UNIT)))
+        tile_h = max(6, int(round(spr.get_height() * w / max(1, spr.get_width()))))
+        y = bottom - h
+        while y < bottom:
+            th = min(tile_h, bottom - y)
+            surf.blit(self.assets.scaled(spr, w, th), (x, y))
+            y += th
+        pygame.draw.rect(surf, (58, 60, 66), pygame.Rect(x, bottom - h, w, h), 2)
 
     # ------------------------------------------------------------------ 角色
     def _blit_actor(self, surf: pygame.Surface, spr, x: int, y: int,

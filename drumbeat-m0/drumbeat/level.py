@@ -274,13 +274,28 @@ class Level:
         self.boss_trigger_x = float(d.get("boss_trigger_x", DATA.boss["arena"]["trigger_x"]))
         self.boss_engaged = False
         self.fireballs: list[Fireball] = []
+        # 伸缩地刺：5 帧循环，仅伸出阶段（第 2/3 帧）有伤害判定
+        self.trap_t = 0.0
+        self.spike_frame = 0
+        self.spike_active = False
         self.reset()
+
+    def update_traps(self, dt: float) -> None:
+        """推进地刺动画；伤害判定与画面帧同步。"""
+        frame_s = 0.18
+        cycle = frame_s * 5.0
+        self.trap_t = (self.trap_t + float(dt)) % cycle
+        self.spike_frame = min(4, int(self.trap_t / frame_s))
+        self.spike_active = self.spike_frame in (1, 2)
 
     def reset(self) -> None:
         self.enemies = [Enemy(s, self) for s in self.enemy_specs]
         self.boss = None
         self.boss_engaged = False
         self.fireballs.clear()
+        self.trap_t = 0.0
+        self.spike_frame = 0
+        self.spike_active = False
 
     def engage_boss(self) -> bool:
         """玩家越过触发线时召唤 Boss；重复调用无副作用。返回是否首次触发。"""

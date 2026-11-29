@@ -25,10 +25,10 @@
     { "x": 27.0, "y": 0.0, "w": 2.0, "h": 0.6, "kind": "spike" }
   ],
   "low_walls": [
-    { "x": 13.0, "y": 1.0, "w": 0.8, "h": 1.8, "kind": "low_wall" },
-    { "x": 23.0, "y": 1.0, "w": 0.8, "h": 1.8, "kind": "low_wall" }
+    { "x": 13.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall" },
+    { "x": 23.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall" }
   ],
-  "low_wall_note": "悬空横梁，站立高度 1.8 会被挡住，矮子步（高 0.9）可从下方通过",
+  "low_wall_note": "地面石墙障碍（1.8 单位高），须跳跃越过；玩家单跳高度 3.2 单位",
   "enemies": [
     { "type": "patrol", "x": 40.0, "patrol_left": 38.0, "patrol_right": 44.0 },
     { "type": "patrol", "x": 46.0, "patrol_left": 45.0, "patrol_right": 50.0 }
