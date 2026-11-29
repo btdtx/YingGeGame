@@ -63,7 +63,7 @@
 | --- | --- | --- |
 | `Game` | 运行时装配、主循环、状态与日志 | `app.py:39` |
 | `FeelParam` | F2 面板的单行可调参数 | `app.py:24` |
-| `Data` | 5 张 JSON 的加载与派生数据 | `config.py:44` |
+| `Data` | 8 张 JSON 的加载与派生数据（`items.json` 不在这里，走 `items.ITEMS`） | `config.py:44` |
 | `InputManager` / `InputFrame` / `Press` | 输入映射与按键音频时间戳 | `inputs.py:56/23/17` |
 | `PlayerBody` | 固定步长运动、AABB 碰撞、生命 | `motion.py:43` |
 | `Rect` | AABB 矩形与相交测试 | `motion.py:16` |
@@ -79,6 +79,12 @@
 | `present_at()` | 把「窗口」翻译成「此刻是否存在」；碰撞与渲染只认这一层 | `beatgeo.py` |
 | `Switch` / `Breakable` / `BouncePad` | 机关开关（踩到置位）／可破坏墙（吃普通攻击）／弹跳鼓（弹起 4.2 单位） | `level.py` |
 | `block_rects` | 水平阻挡集合 = 实心地形 + 未解锁的锁门 + 未破坏的墙 + 闭合鼓门；状态变化时由 `_refresh_block_rects()` 重建 | `level.py` |
+| `ItemDB` / `Item` / `Affix` / `Perk` | 装备数据表、单件装备、一条数值词条、一条节奏特效 | `items.py` |
+| `Loadout` | 四部位的搭配容器：`stats(hp_ratio)` 汇总并按 `caps` 截断，`perk(hook, ctx)` 返回要追加进事件的字段 | `items.py` |
+| `GearStats` | 汇总结果（`atk_mult` / `dr` / `speed_mult` / `energy_gain_mult` / `graze_gain_mult` / `regen_pct` / `capped`），写进 `PlayerBody.gear` | `items.py` |
+| `caps` | 词条全身总上限（伤害 +35% / 移速 +12% / 减伤 +25% / 鼓劲 +40% / 擦弹 +80% / 回血 +2%），超了截断并记进 `capped` | `data/items.json` |
+| `chest_since_mythic` | 距离上次出绝品开了几箱；满 `pity.chests_per_jue`（6）强制出绝并清零。旧名 `chest_pity`（语义反向） | `profile.py` |
+| `profile.json` | 玩家档案（持有 / 搭配 / 曲牌 / 保底），与 `play_records.json` 同目录，原子写 | `profile.py` |
 | `Renderer` / `Camera` | 世界与 HUD 绘制；死区 + 指数阻尼、前瞻、边界钳制、动态变焦、世界层震动 | `hud.py`、`data/camera.json` |
 | `Assets` | 贴图预加载、缩放/翻转/叠色缓存 | `assets.py:49` |
 
@@ -112,6 +118,12 @@
 | `switches[]` | 机关 `{id,x,y,r}`，玩家 AABB 与半径触发区重叠即置位，重开复位 |
 | `breakables[]` | 可破坏墙 `{x,y,w,h,hp}`，只吃普通攻击，破后移出 `block_rects` |
 | `bounces[]` | 弹跳鼓 `{x,y,w,h,height}`；碰撞顶面必须与地面齐平（`y + h == 地面高度`），否则只能跳上去触发 |
+| `items[]` | 装备条目：`id/name/slot/rarity/desc/affixes[]/perk{id,params}`；`icon` 全为 null，运行时用 `_draw_item_icon` 画程序化色牌 |
+| `affixes[]` | 一条数值词条 `{stat, value}`；`stat` 必须在 `caps` 的键里，否则加载抛错 |
+| `perk.id` | 七条节奏特效之一（`perfect_echo` / `resonance` / `deflect_charge` / `graze_heal` / `dash_shock` / `last_stand` / `tempo_anchor`），同名不叠加取最高 |
+| `forbidden_prefixes` | 禁止出现在 `items.json` 的字段名前缀（`perfect_` / `good_` / `assist_` / `judge_` / `bpm` / `beat_`）；`perk.id` 豁免 |
+| `drops.chest_weights` | 掉落稀有度权重（素 0.60 / 彩 0.32 / 绝 0.08，和必须为 1） |
+| `equipped` / `loadout_hash` | 记录行上的携装标记与搭配短哈希；`equipped=false` 才是净装成绩 |
 | `startup_f` / `active_f` / `recovery_f` | 招式三段帧数，按 60fps 换算为秒 |
 | `damage` | 招式基础伤害，命中时乘以判定倍率 |
 | `next` | 连段下一招 id；`null` 表示结束 |

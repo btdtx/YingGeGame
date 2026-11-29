@@ -35,6 +35,10 @@ class Judgement:
         self.anchor = DATA.judgement["anchor"]
         self.assist_enabled = False
         self.mobile = False
+        # 定拍（tempo_anchor）特效：脱拍时不重置连击计数。
+        # 只动 streak，**不动档位判定、不动 counts、不动 perfect_rate**——
+        # 否则记录榜的合拍率就被装备污染了。
+        self.keep_off_streak = False
 
         self.streak = 0
         self.best_streak = 0
@@ -77,7 +81,8 @@ class Judgement:
             grade = "off"
 
         if grade == "off":
-            self.streak = 0
+            if not self.keep_off_streak:
+                self.streak = 0
         else:
             self.streak += 1
             self.best_streak = max(self.best_streak, self.streak)

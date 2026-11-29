@@ -21,6 +21,9 @@ class DrumEnergy:
         self.decay_per_s = float(e["decay_per_s"])
         self.decay_grace_s = float(e["decay_grace_s"])
         self.streak_required = int(e["streak_required"])
+        # 装备倍率：鼓劲获取（全来源）与擦弹专属倍率，由 items.Loadout 写入
+        self.gain_mult = 1.0
+        self.graze_mult = 1.0
         self._idle_t = 0.0
         self.last_gain_mult = 1.0
 
@@ -49,14 +52,25 @@ class DrumEnergy:
         return self._add(amount, mark_activity=True)
 
     def add_graze(self) -> float:
-        """擦弹：无敌 / 抢步穿过敌方火球，每颗火球仅计一次。"""
-        return self._add(float(DATA.boss["energy"]["graze"]), mark_activity=True)
+        """擦弹：无敌 / 抢步穿过敌方火球，每颗火球仅计一次。
+
+        走专属倍率：`graze_gain_pct` 只放大擦弹收益，同时仍吃通用的鼓劲获取加成。
+        """
+        return self._add(float(DATA.boss["energy"]["graze"]), mark_activity=True,
+                         rate=self.gain_mult * self.graze_mult)
+
+    def add_bonus(self, amount: float) -> float:
+        """装备特效的额外鼓劲（如 perfect_echo）。同样吃鼓劲获取倍率。"""
+        return self._add(float(amount), mark_activity=True)
 
     def add_hurt(self) -> float:
         """受击补偿：仅在实际扣血时由 app 调用；无敌穿过不计。"""
         return self._add(float(DATA.boss["energy"]["hurt"]), mark_activity=True)
 
-    def _add(self, amount: float, mark_activity: bool = False) -> float:
+    def _add(self, amount: float, mark_activity: bool = False,
+             rate: float | None = None) -> float:
+        """`rate` 为空时按通用鼓劲获取倍率放大；擦弹等有专属倍率的来源显式传入。"""
+        amount = float(amount) * (self.gain_mult if rate is None else float(rate))
         if mark_activity:
             self._idle_t = 0.0
         self.value = min(self.max, self.value + amount)

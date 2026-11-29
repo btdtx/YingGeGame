@@ -44,6 +44,8 @@
 | `drumbeat/data/level_segment.json` | JSON | `id/name/tempo_span`、`world`、`solids[kind=ground/platform]`、`hazards`、`low_walls`、`enemies[type/x/patrol_left/patrol_right]`、`trap_tuning`（v1 单段关卡） | `Data.levels`（config.py） | `level.Level` |
 | `drumbeat/data/level_m1.json` | JSON | 在 v1 字段上增加 `schema:2`、`zones`、`gates[kind=walk/locked]`、`ladders`、`solids[kind=one_way]`、`boss_trigger_x/boss_spawn_x`；Phase 2 再增 `beat_platforms` / `beat_gates`（`period_beats/opens/open_beats/lead_beats/fade_s`）、`switches`、`breakables`（`hp`）、`bounces`（`height`）（M1-1 三段关卡） | `Data.levels`（config.py） | `level.Level`（节拍部分委托 `beatgeo.py`）/ `Camera` |
 | `drumbeat-m0/assets/manifest.json` | JSON | `target_char_height=149`、`recommended_pixels_per_unit=80`、`tolerance=80`、`palette`、`palette_dark`、`assets[source/output/category/native_size/final_size/state/frame/scale_1/]` | 无代码读取 | 仅供人工/素材流程查阅 |
+| `drumbeat/data/items.json` | JSON | `caps`（6 个词条总上限）、`forbidden_prefixes`、`perks[id/name/desc/params]`（7 条）、`items[id/name/slot/rarity/desc/affixes[stat,value]/perk{id,params}/icon]`（20 件）、`drops[chest_weights/pity]` | `items.ItemDB`（items.py；模块级 `ITEMS`） | `items.Loadout` / `Game._render_loadout_menu` / `Game._grant_clear_reward` |
+| `profile.json`（运行目录生成，非入库） | JSON | `version/currency/owned/equipped/unlocked_levels/chest_since_mythic/updated_at` | `profile.load`（profile.py） | `Game.__init__` / `_set_equipped` / `_grant_clear_reward` |
 | `playtest_log.csv` / `playtest_summary.csv` | CSV | 判定记录与汇总指标 | `Game._export_log` 写出（app.py:437） | 人工/外部分析；代码不读回 |
 
 加载入口：`config.py:96` 的模块级 `DATA = Data()` 在所有模块 import 时执行一次，之后整局不重载。开发路径为 `drumbeat/data/`，打包后为 `sys._MEIPASS/drumbeat/data/`。[确认]

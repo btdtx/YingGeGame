@@ -30,7 +30,18 @@ def asset_dir() -> str:
 
 
 def app_dir() -> str:
-    """可写的运行目录：打包后为 exe 所在目录，开发时为工程根目录。"""
+    """可写的运行目录：打包后为 exe 所在目录，开发时为工程根目录。
+
+    `DRUMBEAT_SAVE_DIR` 可把它整体挪走——测试与自动截图必须设上，否则
+    `smoke_test` 跑到通关会真的往玩家存档里发装备、并且往排行榜写假成绩。
+    """
+    override = os.environ.get("DRUMBEAT_SAVE_DIR", "")
+    if override:
+        try:
+            os.makedirs(override, exist_ok=True)
+        except OSError:
+            pass
+        return override
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

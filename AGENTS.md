@@ -31,4 +31,9 @@
    - **`open_beats` 按最高板式 150 BPM 校验不得低于 250ms**，`beatgeo.validate()` 在加载时就会抛错；调这个值前先算 `open_beats * 60000 / 150`。
    - **二段跳可达约 5.2 单位**，任何「拦住玩家」的垂直机关（鼓门、锁门）高度必须覆盖到不可达高度（现在统一 `h=6.5` 的整门），否则能被翻过去；`breakable` 只做**可绕过的墙**，不做唯一通路。
 6. **机关的三处「隐形耦合」**：`level.block_rects` 由 `_refresh_block_rects()` 在门/墙/鼓门状态变化时重建（不要每帧手工拼），`motion` 的横向碰撞只读它；`level.update_beat()` 必须在 `p.step()` 之前跑（否则玩家走在上帧的平台上）；`combat._resolve_breakables()` 只吃普通攻击，AOE 与满堂彩不打墙。
-7. **素材与发布债**：`assets/manifest.json` 未被运行时代码读取，玩家素材缩放不一致（`run_0..3` 为 1/6，`charge/jump/death` 为 1/3）；无 CI，版本 `0.1.0` 未嵌入 exe，发布前只能靠本地 `smoke_test` 验收。
+7. **装备（Phase 3）的三条红线**：
+   - **装备不许改判定**：`items.json` 里出现 `perfect_*` / `good_*` / `judge_*` / `assist_*` / `bpm` / `beat_*` 字段，加载时直接 `ValueError`。唯一的擦边是 `tempo_anchor`（脱拍不掉连击），它只写 `judgement.keep_off_streak`，**档位与合拍率统计一概不动**。
+   - **数值必须过 `caps`**：`Loadout.stats()` 汇总后按 `items.json.caps` 截断，`motion/combat/energy` 只读 `player.gear.*`，不要在战斗层再乘一遍倍率。
+   - **特效只在 `app.py` 一侧挂**：`combat/boss/motion` 只往事件 dict 里塞字段，`_consume_events` 调 `loadout.perk(hook, ctx)` 后 `update` 进去。战斗层 import `items` 会把判定层污染掉。
+8. **测试环境要隔离两样东西**：①`Game()` 默认会开一个 PortAudio 流（`sounddevice`，`SDL_AUDIODRIVER=dummy` 压不住它），连开 3–6 个实例会原生崩溃（SIGSEGV / SIGILL），所以 `tools/*.py` 统一设 `DRUMBEAT_NULL_AUDIO=1`；②`smoke_test` 会跑到通关，若不设 `DRUMBEAT_SAVE_DIR` 就会真往玩家档里发装备、往排行榜写假成绩，所以同一处还要设它（`config.app_dir()` 会据此改道）。新脚本照抄头部那四行 `os.environ.setdefault`。
+9. **素材与发布债**：`assets/manifest.json` 未被运行时代码读取，玩家素材缩放不一致（`run_0..3` 为 1/6，`charge/jump/death` 为 1/3）；无 CI，版本 `0.1.0` 未嵌入 exe，发布前只能靠本地 `smoke_test` 验收。

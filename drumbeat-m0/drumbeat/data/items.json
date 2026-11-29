@@ -1,0 +1,228 @@
+{
+  "version": 1,
+  "note": "装备与词条数据。改数值只改这里；禁止把判定窗口类字段写进来（items.py 会直接抛错拒载）。",
+  "caps": {
+    "atk_pct": 0.35,
+    "energy_gain_pct": 0.40,
+    "speed_pct": 0.12,
+    "dr_pct": 0.25,
+    "regen_pct": 0.02,
+    "graze_gain_pct": 0.80
+  },
+  "forbidden_fields": [
+    "perfect_ms", "good_ms", "assist_window_ms", "mobile_extra_ms",
+    "judge_anchor", "judge_offset",
+    "hitstop_ms", "parry_window_ms",
+    "tempo_switch", "bpm", "beat_ms"
+  ],
+  "forbidden_prefixes": ["perfect_", "good_", "assist_", "judge_", "bpm", "beat_"],
+  "forbidden_note": "这些一旦可配就等于捅穿 ADR-001 的保护壳。前缀检查只作用于词条 stat 名、perk 参数名和物品顶层多余字段——合法 perk id `perfect_echo` 恰以 `perfect_` 开头，所以 perk.id 本身豁免（见 items.py:_scan_forbidden）。",
+  "icon_note": "20 件装备的图标素材尚未产出，icon 全部为 null，UI 走程序化图标（部位符号 + 稀有度色）。素材到位后填相对 assets/ 的路径即可，缺文件会自动回退程序化。",
+
+  "slot_names": {
+    "weapon": "兵器",
+    "head": "头饰",
+    "waist": "腰饰",
+    "drumstick": "鼓槌"
+  },
+  "slot_main_stat": {
+    "weapon": "atk_pct",
+    "head": "energy_gain_pct",
+    "waist": "speed_pct",
+    "drumstick": "graze_gain_pct"
+  },
+  "rarity_names": { "su": "素", "cai": "彩", "jue": "绝" },
+  "rarity_colors": {
+    "su": [200, 200, 205],
+    "cai": [90, 170, 220],
+    "jue": [230, 180, 70]
+  },
+
+  "stat_names": {
+    "atk_pct": "伤害",
+    "energy_gain_pct": "鼓劲获取",
+    "speed_pct": "移速",
+    "dr_pct": "受伤减免",
+    "regen_pct": "每秒回血",
+    "graze_gain_pct": "擦弹鼓劲"
+  },
+  "stat_units": {
+    "atk_pct": "pct",
+    "energy_gain_pct": "pct",
+    "speed_pct": "pct",
+    "dr_pct": "pct",
+    "regen_pct": "regen",
+    "graze_gain_pct": "pct"
+  },
+
+  "perks": {
+    "perfect_echo": { "name": "回声", "hook": "on_perfect", "desc": "完美命中额外 +8 鼓劲" },
+    "resonance": { "name": "共鸣", "hook": "on_perfect", "desc": "连续 3 次完美，第 3 次触发范围击退" },
+    "deflect_charge": { "name": "蓄势", "hook": "on_parry", "desc": "弹反成功额外延长眩晕 0.3s" },
+    "graze_heal": { "name": "贴刃", "hook": "on_graze", "desc": "擦弹回复 2 点生命" },
+    "dash_shock": { "name": "破阵", "hook": "on_dash_start", "desc": "抢步起步造成 6 点范围伤害" },
+    "last_stand": { "name": "末路", "hook": "passive", "desc": "生命低于 25% 时伤害 +15%" },
+    "tempo_anchor": { "name": "定拍", "hook": "on_hit", "desc": "脱拍命中不中断连击计数（不改判定档位）" }
+  },
+
+  "items": [
+    {
+      "id": "w_dao_su_01", "name": "旧木刀", "slot": "weapon", "rarity": "su", "icon": null,
+      "desc": "英歌队里传了三代的练功刀，刀口已经卷了。",
+      "affixes": [{ "stat": "atk_pct", "value": 0.05 }],
+      "perk": null
+    },
+    {
+      "id": "w_dao_su_02", "name": "竹节棍", "slot": "weapon", "rarity": "su", "icon": null,
+      "desc": "一节一节削出来的竹棍，轻，抡久了手腕不酸。",
+      "affixes": [
+        { "stat": "atk_pct", "value": 0.04 },
+        { "stat": "graze_gain_pct", "value": 0.08 }
+      ],
+      "perk": null
+    },
+    {
+      "id": "w_dao_su_03", "name": "短柄刀", "slot": "weapon", "rarity": "su", "icon": null,
+      "desc": "刀身被截短过，出手比谁都利索。",
+      "affixes": [{ "stat": "atk_pct", "value": 0.06 }],
+      "perk": null
+    },
+    {
+      "id": "w_dao_cai_01", "name": "朱漆大刀", "slot": "weapon", "rarity": "cai", "icon": null,
+      "desc": "刀身朱漆，出鞘时能听见鼓点。",
+      "affixes": [
+        { "stat": "atk_pct", "value": 0.12 },
+        { "stat": "graze_gain_pct", "value": 0.20 }
+      ],
+      "perk": { "id": "perfect_echo", "params": { "energy": 8.0 } }
+    },
+    {
+      "id": "w_dao_jue_01", "name": "开山", "slot": "weapon", "rarity": "jue", "icon": null,
+      "desc": "开山队老𣛮头的压箱刀，刀背厚得能当槌使。",
+      "affixes": [
+        { "stat": "atk_pct", "value": 0.18 },
+        { "stat": "dr_pct", "value": 0.05 }
+      ],
+      "perk": { "id": "resonance", "params": { "count": 3, "knock": 7.0 } }
+    },
+
+    {
+      "id": "h_mian_su_01", "name": "素面", "slot": "head", "rarity": "su", "icon": null,
+      "desc": "没上漆的白胚脸谱，还没找到自己的脸。",
+      "affixes": [{ "stat": "energy_gain_pct", "value": 0.06 }],
+      "perk": null
+    },
+    {
+      "id": "h_mian_su_02", "name": "红脸", "slot": "head", "rarity": "su", "icon": null,
+      "desc": "红脸红须，画的是一身忠直。",
+      "affixes": [
+        { "stat": "energy_gain_pct", "value": 0.05 },
+        { "stat": "regen_pct", "value": 0.003 }
+      ],
+      "perk": null
+    },
+    {
+      "id": "h_mian_su_03", "name": "青脸", "slot": "head", "rarity": "su", "icon": null,
+      "desc": "青底獠牙，出场先吓退三分。",
+      "affixes": [{ "stat": "energy_gain_pct", "value": 0.07 }],
+      "perk": null
+    },
+    {
+      "id": "h_mian_cai_01", "name": "描金脸谱", "slot": "head", "rarity": "cai", "icon": null,
+      "desc": "金线勾边，灯下能晃眼。",
+      "affixes": [{ "stat": "energy_gain_pct", "value": 0.14 }],
+      "perk": { "id": "perfect_echo", "params": { "energy": 8.0 } }
+    },
+    {
+      "id": "h_mian_jue_01", "name": "金脸谱", "slot": "head", "rarity": "jue", "icon": null,
+      "desc": "勾金脸的老艺人留下的脸谱，戴上就是另一副神。",
+      "affixes": [
+        { "stat": "energy_gain_pct", "value": 0.18 },
+        { "stat": "dr_pct", "value": 0.06 }
+      ],
+      "perk": { "id": "resonance", "params": { "count": 3, "knock": 7.0 } }
+    },
+
+    {
+      "id": "wa_yao_su_01", "name": "粗麻带", "slot": "waist", "rarity": "su", "icon": null,
+      "desc": "搓了三股的麻绳，系得住裤子系不住命。",
+      "affixes": [{ "stat": "speed_pct", "value": 0.03 }],
+      "perk": null
+    },
+    {
+      "id": "wa_yao_su_02", "name": "皮腰牌", "slot": "waist", "rarity": "su", "icon": null,
+      "desc": "牛皮压的腰牌，挡过一刀是一刀。",
+      "affixes": [{ "stat": "dr_pct", "value": 0.05 }],
+      "perk": null
+    },
+    {
+      "id": "wa_yao_su_03", "name": "布缠腰", "slot": "waist", "rarity": "su", "icon": null,
+      "desc": "旧布一层层缠紧，跑起来腰不晃。",
+      "affixes": [
+        { "stat": "speed_pct", "value": 0.02 },
+        { "stat": "regen_pct", "value": 0.002 }
+      ],
+      "perk": null
+    },
+    {
+      "id": "wa_yao_cai_01", "name": "绣绸带", "slot": "waist", "rarity": "cai", "icon": null,
+      "desc": "绣了云的绸带，跑动时像有一截风跟着。",
+      "affixes": [
+        { "stat": "speed_pct", "value": 0.07 },
+        { "stat": "regen_pct", "value": 0.004 }
+      ],
+      "perk": { "id": "graze_heal", "params": { "heal": 2.0 } }
+    },
+    {
+      "id": "wa_yao_jue_01", "name": "虎头腰牌", "slot": "waist", "rarity": "jue", "icon": null,
+      "desc": "虎头吞口，前人系着它没退过一步。",
+      "affixes": [
+        { "stat": "dr_pct", "value": 0.12 },
+        { "stat": "speed_pct", "value": 0.06 }
+      ],
+      "perk": { "id": "last_stand", "params": { "hp_ratio": 0.25, "atk_bonus": 0.15 } }
+    },
+
+    {
+      "id": "d_chui_su_01", "name": "木鼓槌", "slot": "drumstick", "rarity": "su", "icon": null,
+      "desc": "一段硬木削成，队里人人都有的一副。",
+      "affixes": [{ "stat": "graze_gain_pct", "value": 0.12 }],
+      "perk": null
+    },
+    {
+      "id": "d_chui_su_02", "name": "粗布槌", "slot": "drumstick", "rarity": "su", "icon": null,
+      "desc": "槌头缠了粗布，打不响鼓但握得住。",
+      "affixes": [
+        { "stat": "graze_gain_pct", "value": 0.10 },
+        { "stat": "energy_gain_pct", "value": 0.04 }
+      ],
+      "perk": null
+    },
+    {
+      "id": "d_chui_su_03", "name": "竹鼓槌", "slot": "drumstick", "rarity": "su", "icon": null,
+      "desc": "老竹根削的，敲下去有回音。",
+      "affixes": [{ "stat": "graze_gain_pct", "value": 0.14 }],
+      "perk": null
+    },
+    {
+      "id": "d_chui_cai_01", "name": "缠红槌", "slot": "drumstick", "rarity": "cai", "icon": null,
+      "desc": "红绸缠到槌颈，甩起来是一道圈。",
+      "affixes": [{ "stat": "graze_gain_pct", "value": 0.30 }],
+      "perk": { "id": "deflect_charge", "params": { "stun_bonus_s": 0.3 } }
+    },
+    {
+      "id": "d_chui_jue_01", "name": "雷槌", "slot": "drumstick", "rarity": "jue", "icon": null,
+      "desc": "相传落过雷的榄仁木削的，一槌下去鼓皮要裂。",
+      "affixes": [
+        { "stat": "graze_gain_pct", "value": 0.40 },
+        { "stat": "atk_pct", "value": 0.06 }
+      ],
+      "perk": { "id": "dash_shock", "params": { "damage": 6.0, "radius": 2.2 } }
+    }
+  ],
+
+  "drops": {
+    "chest_weights": { "su": 0.60, "cai": 0.32, "jue": 0.08 },
+    "pity": { "chests_per_jue": 6 }
+  }
+}

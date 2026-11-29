@@ -54,10 +54,12 @@ TRAE_WORK_data_YingGe/
 │  │  ├─ energy.py              鼓劲槽与满堂彩
 │  │  ├─ level.py               关卡分区、地形、障碍、机关与敌人
 │  │  ├─ beatgeo.py            节拍联动地形（按拍实体化 / 开合 / 预警 / 淡出）
+│  │  ├─ items.py              装备词条表、Loadout 汇总与 cap 截断、掉落抽奖
+│  │  ├─ profile.py            玩家档案（持有 / 搭配 / 保底计数，原子写 + 迁移）
 │  │  ├─ inputs.py              统一输入抽象层
 │  │  ├─ hud.py                 渲染、HUD、节拍可视化、调试/手感面板
 │  │  ├─ config.py              数据加载与全局常量
-│  │  └─ data/                  9 张数据表（JSON）
+│  │  └─ data/                  10 张数据表（JSON）
 │  ├─ assets/                   像素素材（角色/敌人/环境/UI）
 │  │  ├─ characters/player/     玩家：run_r_0..23 / run_l_0..23（左右跑动各 24 帧）、idle、crouch、charge、jump、death
 │  │  ├─ characters/enemy/      敌人：idle、walk、attack1、attack2、block、defeat_0..2
@@ -154,6 +156,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `levels.json` | 关卡索引（id / 名称 / 文件 / 是否解锁） |
 | `level_m1.json` | M1-1 三段关卡：zones / gates / ladders / one_way，以及 beat_platforms / beat_gates / switches / breakables / bounces |
 | `camera.json` | 镜头参数（死区、阻尼、前瞻、变焦档位、分区过渡时长） |
+| `items.json` | 20 件装备（词条 / 特效 / 描述）、词条总上限 `caps`、掉落权重与 6 箱保底 |
 
 关键约定（来自 ADR-001，勿随意改）：
 
@@ -224,6 +227,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - **垂直地形**：`one_way` 单向平台（从上方可站、下方可穿）+ 木梯攀爬（上/下移动、跳跃跃离）；M1-1 窄巷必须抓梯越过深坑
 - **节拍地形（Phase 2）**：`beat_platform` 按拍实体化、`beat_gate` 按拍开合；时钟取自 `MusicDirector.beat_pos`，关闭前 2 拍预警、结束后 0.12s 淡出，开合窗口按 150 BPM 校验不低于 250ms
 - **机关三件套**：`switch` 踩到即置位 → 解锁 `gate locked`；`breakable` 石墙吃普通攻击（hp 36，3 下碎）；`bounce` 弹跳鼓把玩家弹起 4.2 单位
+- **装备与行装（Phase 3）**：四部位（兵器 / 头饰 / 腰饰 / 鼓槌）× 三档稀有度（素 60% / 彩 32% / 绝 8%），20 件起步；数值词条按 `items.json.caps` 硬截断（伤害 +35% / 移速 +12% / 减伤 +25% …），7 条节奏特效同名不叠加。主菜单「行装」页换装，右侧逐条对比；通关必得 1 件，第 6 箱保底出绝
+- **装备不进判定**：`items.json` 里写 `perfect_ms` / `judge_*` / `bpm` 之类的字段会被直接拒绝加载；唯一的擦边是 `tempo_anchor`（脱拍不掉连击），档位与合拍率统计不动
+- **净装 / 携装分榜**：记录榜默认停在「净装」（空装备栏的成绩，才可横向比较），「携装」栏收全量并给带装备的记录标「携装」
 
 ---
 
@@ -250,8 +256,10 @@ powershell -ExecutionPolicy Bypass -File build.ps1
   根本解法是给常用环境装上依赖：`python -m pip install pygame numpy sounddevice pyinstaller`。
 - **没有声音？** 音频设备不可用时会自动降级为 `NullAudioEngine`（判定仍可跑通，仅无声音）。若打包后无声，见第三节的「打包注意」。
 - **想快速自动跑一遍？** 设置环境变量 `DRUMBEAT_SMOKE_FRAMES=600`，游戏会跑 600 帧后自动退出并导出日志。
+- **跑测试会不会改我的存档？** 不会。`tools/*.py` 统一把存档目录重定向到系统临时目录（`DRUMBEAT_SAVE_DIR`）、音频走静音引擎（`DRUMBEAT_NULL_AUDIO`），测试跑通关也不会往你的 `profile.json` 里发装备或往排行榜写假成绩。
 - **试玩数据在哪？** 退出后在 exe / 工程目录生成 `playtest_log.csv`（逐条判定）与 `playtest_summary.csv`（判定分布、Δt 均值、音频引擎状态）。
-- **游玩记录和排行榜在哪？** 主菜单「记录榜」里查看；数据文件是运行目录下的 `play_records.json`，每局结束（通关、阵亡、Esc 返回菜单、关窗）自动追加日期 / 开局时间 / 结束时间 / 耗时，通关蓝色、未通关红色。排行榜按本关通关耗时取前三，显示金 / 银 / 铜；下方另列个人最快 / 第二 / 第三。
+- **游玩记录和排行榜在哪？** 主菜单「记录榜」里查看；数据文件是运行目录下的 `play_records.json`，每局结束（通关、阵亡、Esc 返回菜单、关窗）自动追加日期 / 开局时间 / 结束时间 / 耗时，通关蓝色、未通关红色。排行榜按本关通关耗时取前三，显示金 / 银 / 铜；下方另列个人最快 / 第二 / 第三。榜面分「净装 / 携装」两栏（默认净装），带装备的记录标「携装」——带装备的成绩不和净装横向比较。
+- **装备存在哪？** 运行目录下的 `profile.json`（与 `play_records.json` 同目录）：持有清单、四部位搭配、曲牌、保底计数。删掉它就等于重开一个新档，游戏会自动重建。
 - **怎么加关卡？** 在 `drumbeat/data/levels.json` 的 `levels` 数组追加一项（id / name / tempo_span / file / unlocked），关卡数据文件沿用 `level_segment.json` 的 v1 字段即可；主菜单「选择关卡」会自动列出。要做分段/多层，加 `"schema": 2` 与 `zones/gates/ladders`，写法见 `level_m1.json`。
 - **想调手感？** 直接开 `F2` 面板边玩边调，或改 `drumbeat/data/feel_params.json`。
 
@@ -327,6 +335,13 @@ python tools/zone_test.py           # Phase 1：schema v2 / zone 激活 / 过门
 python tools/zone_preview.py        # 出 5 张分区截图到 zone_preview_out/
 python tools/beat_geo_test.py       # Phase 2：拍位驱动 / 预警 / 淡出 / 250ms 下限 / 机关 / 破壁 / 弹跳（55 项）
 python tools/beat_preview.py        # 出 13 张机关截图到 beat_preview_out/
+```
+
+装备与档案专项：
+
+```bash
+python tools/items_test.py          # Phase 3：词条汇总 / cap 截断 / 禁用字段 / 保底 6 箱 / 存档迁移 / 双 tab（112 项）
+python tools/items_preview.py       # 出 5 张界面截图到 items_preview_out/
 ```
 
 ### 2. 美术接入现状（M1）

@@ -11,6 +11,7 @@ import math
 from dataclasses import dataclass
 
 from .config import DATA
+from .items import GearStats
 
 
 @dataclass
@@ -77,6 +78,9 @@ class PlayerBody:
         self.character_id = ""
         self.passive_regen_pct = 0.0     # 每秒回复最大生命值的比例，由角色被动设置
         self.hurt_flash_t = 0.0          # 受击闪白剩余时间（Boss 战反馈）
+        # 装备汇总的数值块。中性默认值 = 不穿装备，由 items.Loadout.apply() 每帧刷新。
+        # 运动层只读它，不认识 items 的业务逻辑。
+        self.gear = GearStats()
 
         self._jump_held = False
 
@@ -99,7 +103,13 @@ class PlayerBody:
 
     def max_speed(self) -> float:
         base = float(DATA.motion["max_speed"])
-        return base * self.speed_boost
+        # 装备移速（cap +12%，定案 #3）与抢步/满堂彩的临时加速相乘
+        return base * self.speed_boost * self.gear.speed_mult
+
+    @property
+    def regen_pct(self) -> float:
+        """角色被动 + 装备词条，两者都按「每秒回复最大生命比例」计。"""
+        return self.passive_regen_pct + self.gear.regen_pct
 
     # ------------------------------------------------------------------ 动作
     def set_character(self, character_id: str, regen_pct_per_s: float = 0.0) -> None:
@@ -125,6 +135,8 @@ class PlayerBody:
     def take_damage(self, amount: float) -> bool:
         if self.invincible or self.dead:
             return False
+        # 受伤减免（dr_pct，上限 25%）：所有伤害都走这里，所以只需在这里应用一次
+        amount = float(amount) * (1.0 - max(0.0, min(0.9, self.gear.dr)))
         self.hp -= amount
         self.invincible_t = float(DATA.assist["hurt_invincible_ms"]) / 1000.0
         if self.hp <= 0.0:
@@ -168,10 +180,10 @@ class PlayerBody:
         if self.speed_boost_t <= 0.0:
             self.speed_boost = 1.0
 
-        # 角色被动：按最大生命值的固定比例持续回复，严格钳位到上限
-        if self.passive_regen_pct > 0.0 and self.hp < self.max_hp:
-            self.hp = min(self.max_hp,
-                          self.hp + self.max_hp * self.passive_regen_pct * dt)
+        # 角色被动 + 装备回血：按最大生命值的固定比例持续回复，严格钳位到上限
+        regen = self.regen_pct
+        if regen > 0.0 and self.hp < self.max_hp:
+            self.hp = min(self.max_hp, self.hp + self.max_hp * regen * dt)
 
         if dir_x > 0.05:
             self.facing = 1

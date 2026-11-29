@@ -12,7 +12,7 @@
 | 玩法域 | `inputs`、`motion`、`combat`、`energy`、`judgement`、`tempo`、`level` | 输入语义、运动碰撞、战斗结算、鼓劲、判定、节奏、关卡与敌人 |
 | 表现层 | `hud.Renderer`、`assets.Assets` | 相机、视差背景、角色/敌人绘制、HUD 与调试面板、贴图加载 |
 | 平台层 | `audio.AudioEngine` / `NullAudioEngine`、`synth.Bank` | 音频时钟/混音、程序化锣鼓合成、无设备降级 |
-| 数据层 | `config.Data` + `drumbeat/data/*.json` | 启动时加载 5 张 JSON，作为全局单例 `DATA` |
+| 数据层 | `config.Data` + `drumbeat/data/*.json` | 启动时加载 8 张 JSON（`items.json` 走 `items.ItemDB`），`Data` 作为全局单例 |
 | 工具层 | `tools/smoke_test.py`、`tools/preview.py`、根 `tools/*.js` | 无窗口验收、渲染出图、文档转换 |
 
 ## 二、模块依赖
@@ -22,7 +22,7 @@
 ```text
 run.py
   └─ app.Game（装配）
-       ├─ config.DATA ─────────────── 5 张 JSON（启动时加载一次）
+       ├─ config.DATA ─────────────── 8 张 JSON（启动时加载一次）
        ├─ inputs.InputManager ─────── pygame 事件/手柄
        ├─ level.Level ─────────────── config.DATA + motion.Rect
        │    └─ Enemy
@@ -41,10 +41,13 @@ run.py
 
 | 模块 | 直接依赖 |
 | --- | --- |
-| `app.py` | `audio`、`combat`、`config`、`energy`、`hud`、`inputs`、`judgement`、`level`、`motion`、`synth`、`tempo` |
+| `app.py` | `audio`、`combat`、`config`、`energy`、`hud`、`inputs`、`items`、`judgement`、`level`、`motion`、`profile`、`records`、`synth`、`tempo` |
 | `combat.py` | `config`、`motion` |
 | `level.py` | `config`、`motion`、`beatgeo` |
 | `beatgeo.py` | `motion`（只用 `Rect`，不依赖 pygame） |
+| `items.py` | `config`（读 `data/items.json`；不依赖 pygame） |
+| `profile.py` | `config`（只用 `app_dir()`；不依赖 pygame） |
+| `records.py` | 标准库（JSON 落盘） |
 | `motion.py` | `config` |
 | `judgement.py` | `config`、`tempo` |
 | `tempo.py` | `audio`、`config`、`synth` |
@@ -76,6 +79,23 @@ run.py
 ```
 
 时间基准：`AudioEngine.audio_time()` 是输入时间戳与判定的唯一时间源；运动使用固定步长 `FIXED_DT = 1/120`，与渲染帧率解耦（config.py:9、app.py:166-201）。[确认]
+
+### 装备数据流（Phase 3）
+
+```text
+profile.json ──load()──→ Game.profile ──equipped_map()──→ Loadout(ITEMS, ...)
+                                                          │
+      ┌───────────────────────────────────────────────────┘
+      ├─ Loadout.apply(player)  → PlayerBody.gear（atk_mult / dr / speed_mult / regen_pct）
+      │    └─ motion.max_speed / take_damage / step 末尾回血 直接读 player.gear
+      ├─ Loadout.stats(hp_ratio) → energy.gain_mult / graze_mult、Judgement.keep_off_streak
+      └─ Loadout.perk(hook, ctx)  ← Game._consume_events 调，返回值 update 进战斗事件 dict
+
+通关 → Game._finish_run → records.append(loadout_hash, equipped) → _grant_clear_reward
+     → ITEMS.roll_drop(rng, chest_since_mythic) → profile.add_item → profile.save
+```
+
+关键约束：`combat.py` / `boss.py` / `motion.py` **都不 import `items`**，只往事件 dict 里塞字段、只读 `player.gear` 上的裸数值；装备逻辑一律在 `app.py` 一侧汇总与分发。[确认]
 
 ## 四、架构约束
 

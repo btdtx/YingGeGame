@@ -120,27 +120,39 @@
 
 > 批次 3：物品/背包/任务、存档/设置/本地化、物理/碰撞/寻路、网络/多人（只读）。
 
+### 装备与档案（Phase 3）
+
+- 职责：四部位装备的词条汇总与上限截断、7 条节奏特效的挂载、通关掉落与 6 箱保底，以及承载这些的本地档案 `profile.json`。装备**不进判定**——这是整个系统的红线。
+- 入口：`Game.__init__` 里 `profile.load()` → `Loadout(ITEMS, profile.equipped_map(...))`；`Game._sync_loadout()` 每帧一次（`last_stand` 依赖实时血量，不能缓存）；`Game._consume_events` 里调 `loadout.perk(hook, ctx)`；`Game._grant_clear_reward` 在 `_finish_run` 通关分支调用（`_run_recorded=True` 之后，保证一局只发一次）。
+- 核心类与方法：`ItemDB` / `Item` / `Affix` / `Perk` / `Loadout` / `GearStats`（items.py；`Loadout.stats(hp_ratio)` / `apply(player)` / `perk(hook, ctx)` / `has_perk` / `hash` / `is_empty`）；`ItemDB.roll_drop(rng, chest_since_mythic) -> (item, rarity, counter)`；`profile.load/save/empty/add_item/equip/equipped_map`（profile.py）；UI 侧 `Game._render_loadout_menu` / `_draw_item_icon` / `_render_pickup_cards` / `_icon_font`（app.py）。
+- 数值接入点：`PlayerBody.max_speed()` 乘 `gear.speed_mult`；`take_damage` 乘 `(1 - gear.dr)`；`step` 末尾叠加 `gear.regen_pct`；`PlayerCombat` 的伤害乘 `player.gear.atk_mult`；`DrumEnergy.gain_mult/graze_mult` 由 `_sync_loadout` 写入；`Judgement.keep_off_streak` 由 `tempo_anchor` 置位（只影响「脱拍是否断连」，档位与合拍率统计不变）。
+- 校验：`items.json` 里出现 `perfect_* / good_* / assist_* / judge_* / bpm / beat_*` 前缀的字段名直接 `ValueError`；`perk.id` 本身豁免（`perfect_echo` 是合法特效名）；素品带特效、稀有度与词条数不匹配、`stat` 不在 `caps` 里都抛错；`chest_weights` 之和必须为 1。
+- 存档：`profile.json` 与 `play_records.json` 同目录（`config.app_dir()`）；原子写（`.tmp` + `os.replace`）；读失败回默认不阻塞启动；`version` 不认识就把原文件备份成 `profile.json.bad-<时间戳>` 再重置。`chest_since_mythic` = 距离上次出绝品开了几箱（旧名 `chest_pity`，语义反向，迁移函数接管）。
+- 记录榜联动：`records.append(..., loadout_hash, equipped)`；`records.is_geared(row)`；榜面 `solo`（净装，默认）/ `gear`（全量）。**装备绝不影响 `target_time_s`、判定档位与合拍率统计**。
+- 数据位置：`data/items.json`（`caps` / `perks` / `items` / `drops` / `forbidden_prefixes`）；20 件装备的数值见设计文档第 5 节。
+- 状态：[确认] 验收 `tools/items_test.py`（112 项）+ `tools/items_preview.py`（5 张截图）。未实现：消耗品与拾取物实体（Phase 4）。
+
 ### 物品/背包/任务
 
-- 职责：本项目无此系统；当前仍只有动作闯关，没有物品、背包、任务的数据表或代码（Phase 3/4 规划见 `docs/设计文档/地图与装备系统设计方案.md`）。[确认]
-- 入口：无。
-- 核心类与方法：无。
-- 依赖：无。
-- 数据流：无。
-- 扩展点：若新增，至少需要 `data/` 物品表、`level.py` 拾取物、`app.py` 拾取与背包状态、`hud.py` 背包显示；当前这些文件均无相关实现。[推测]
-- 状态：[确认] 不存在
+- 职责：装备以外的物品系统仍不存在——没有背包格子、没有任务、没有消耗品（Phase 4 规划）。
+- 入口：装备相关见上一节「装备与档案（Phase 3）」；消耗品无入口。
+- 核心类与方法：无（装备不占背包格子，`profile.owned` 是扁平 id 列表）。
+- 依赖：`items.py`、`profile.py`。
+- 数据流：`profile.json.owned` → `Game._owned_slots(slot)` 过滤 → 行装页候选列表。[确认]
+- 扩展点：背包格子化需把 `owned` 从 id 列表改成 `{id: count}` 并加容量上限；消耗品见设计文档 4.7。[推测]
+- 状态：[确认] 装备已实现；背包/任务/消耗品不存在
 
 ### 存档/设置/本地化
 
-- 职责：无正式存档与设置持久化；仅导出试玩 CSV；无本地化框架。
-- 入口：`Game._export_log`（app.py:437）；F2 手感面板（`_feel_keys` app.py:252、`_build_feel_params` app.py:87）；配置读取 `config.Data`（config.py:44）。
-- 核心类与方法：`Game._export_log`（app.py:437）、`FeelParam`（app.py:24）、`Game._set_offset`（app.py:132）、`Data._load`（config.py:39）
-- 数据存放与格式：试玩日志为两份 CSV——`playtest_log.csv`（audio_time_s/dt_ms/grade）与 `playtest_summary.csv`（指标/值），由 `Game._export_log` 写入（app.py:437-457），代码中无读取方。[确认]
-- 设置读写：`feel_params.json` 只在启动时由 `Data._load` 读入（config.py:49）；F2 面板改的是内存 `DATA`，未写回文件；无 settings/save 文件。[确认]
-- 本地化：无 `locale`/`i18n`/`gettext`；中文文案硬编码在 `app.py`（如 L383-405），`hud.py` 未读，文案情况 [推测]。
-- 数据流：启动读 5 张 JSON → 运行时改内存 → 退出写 CSV；没有读档、存档或设置保存。
-- 扩展点：设置持久化需新增写回 `feel_params.json` 或独立设置文件；本地化需引入文案表并替换硬编码字符串；存档需新增序列化模块（当前无）。
-- 状态：[确认] 无存档/无 i18n；HUD 文案 [未知]（U-07）
+- 职责：一档一文件（`profile.json`）保存装备与保底计数；成绩走 `play_records.json`；无设置持久化、无本地化框架；另导出试玩 CSV。
+- 入口：`profile.load/save`（profile.py）；`Game.__init__` 读档；`_set_equipped` / `_grant_clear_reward` 写档；`_export_log`（app.py）导出 CSV；F2 手感面板（`_feel_keys`、`_build_feel_params`）改内存不落盘。
+- 核心类与方法：`profile.load` / `save` / `empty` / `add_item` / `equip` / `equipped_map` / `_v0_to_v1`（profile.py）；`run_records.append/load`（records.py）；`Game._export_log`、`FeelParam`、`Game._set_offset`、`Data._load`（config.py）。
+- 数据存放与格式：`profile.json`（version/currency/owned/equipped/unlocked_levels/chest_since_mythic/updated_at）、`play_records.json`（每条记录多 `loadout_hash` 与 `equipped`）、`playtest_log.csv` 与 `playtest_summary.csv`（只写不读）。三者都在 `config.app_dir()`。[确认]
+- 设置读写：`feel_params.json` 只在启动时由 `Data._load` 读入；F2 面板改的是内存 `DATA`，未写回文件；无 settings 文件。[确认]
+- 本地化：无 `locale`/`i18n`/`gettext`；中文文案硬编码在 `app.py` / `hud.py` / `data/items.json`，文案情况 [推测]。
+- 数据流：启动读 JSON（含 `profile.json`）→ 运行时改内存 → 换装 / 通关 / 退出时写回 `profile.json`、`play_records.json` 与 CSV。
+- 扩展点：设置持久化需新增写回 `feel_params.json` 或独立设置文件；本地化需引入文案表；存档加字段要**同时**改 `empty()`、迁移表与 `VERSION`。
+- 状态：[确认] 有装备档案；无设置持久化 / 无 i18n；HUD 文案 [未知]（U-07）
 
 ### 物理/碰撞/寻路
 

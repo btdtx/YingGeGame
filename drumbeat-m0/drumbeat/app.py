@@ -15,18 +15,36 @@ from .audio import AudioEngine, NullAudioEngine
 from .combat import PlayerCombat
 from .config import DATA, FIXED_DT, SCREEN_H, SCREEN_W, app_dir
 from .energy import DrumEnergy
-from .hud import GOLD, GREY, ORANGE, RED, WHITE, Renderer
+from .hud import GOLD, GREY, ORANGE, RED, WHITE, Renderer, load_font
 from .inputs import InputManager
 from .judgement import Judgement
 from .level import Level
 from .motion import PlayerBody, Rect
+from .items import ITEMS, Loadout, SLOTS as ITEMS_SLOTS
+from . import profile as user_profile
 from . import records as run_records
 from .synth import Bank
 from .tempo import MusicDirector
 
 
 # 只有关闭窗口才退出进程，因此菜单不再提供「退出游戏」项；Esc 统一只做返回。
-MENU_ITEMS = ("开始游戏", "选择关卡", "选择角色", "记录榜", "操作说明")
+MENU_ITEMS = ("开始游戏", "选择关卡", "选择角色", "行装", "记录榜", "操作说明")
+
+_ICON_FONTS: dict[int, pygame.font.Font] = {}
+
+
+def _icon_font(size: int) -> pygame.font.Font:
+    """装备图标字号的字体缓存。
+
+    图标每帧每件都要画，`load_font` 每次都走 match_font + 新建 FreeType 实例，
+    十几次候选就是每帧十几次字体查找，必须缓存。
+    """
+    f = _ICON_FONTS.get(size)
+    if f is None:
+        f = load_font(size)
+        _ICON_FONTS[size] = f
+    return f
+
 
 # 角色列表：后续新增角色只需在此追加一项。
 # 字段：id(唯一) / name(名称) / title(称号) / portrait(立绘素材键，取 characters/player 下某帧)
@@ -61,7 +79,7 @@ class FeelParam:
 
 
 class Game:
-    def __init__(self) -> None:
+    def __init__(self, null_audio: bool | None = None) -> None:
         pygame.init()
         pygame.display.set_caption("踏鼓 · Project Drumbeat — M0 原型")
         self.screen = pygame.display.set_mode((SCREEN_W, SCREEN_H))
@@ -69,7 +87,12 @@ class Game:
         self.clock = pygame.time.Clock()
 
         self.bank = Bank()
-        self.audio = AudioEngine()
+        # 静音开关：测试与自动截图会反复 new Game，每次真开 PortAudio 流会在
+        # 若干次后把音频设备耗尽并触发原生崩溃（SIGSEGV/SIGILL）。SDL_AUDIODRIVER
+        # 只影响 pygame.mixer，管不到 sounddevice，所以必须显式走这里。
+        if null_audio is None:
+            null_audio = os.environ.get("DRUMBEAT_NULL_AUDIO", "") not in ("", "0")
+        self.audio = NullAudioEngine() if null_audio else AudioEngine()
         if not self.audio.start():
             print("[warn] 音频设备不可用，降级为 NullAudioEngine（判定仍可跑通，但无声音）")
             self.audio.stop()
@@ -132,7 +155,19 @@ class Game:
         self.gear_hint_cd = 0.0          # 机关/锁门文字提示的冷却（避免贴墙时刷屏）
         self._wall_hinted = False        # 可破坏墙只提示一次
 
+        # 档案与行装。读档失败 profile.load 内部已回默认，绝不阻塞开局。
+        self.profile = user_profile.load()
+        self.loadout = Loadout(ITEMS, user_profile.equipped_map(self.profile))
+        self.show_loadout_menu = False
+        self.loadout_slot = 0            # 0..3 对应 items.SLOTS
+        self.loadout_sel = 0             # 当前部位下的候选序号
+        self.records_tab = "solo"        # solo=净装 / gear=携装（默认停在净装）
+        self.pickup_cards: list[dict] = []   # 右下角拾取卡片 [{item, t}]
+        self._last_grant: dict | None = None  # 本局通关奖励，供结算界面显示
+        self._drop_rng = random.Random()     # 掉落用独立随机源，不扰动战斗随机
+
         self._apply_character()
+        self._sync_loadout()
         self.feel_params = self._build_feel_params()
         self.log_path = os.path.join(app_dir(), "playtest_log.csv")
 
@@ -162,6 +197,136 @@ class Game:
         passive = ch.get("passive", {}) if ch else {}
         self.player.set_character(self.selected_char_id,
                                   float(passive.get("regen_pct_per_s", 0.0)))
+
+    # ------------------------------------------------------------------ 行装
+    def _sync_loadout(self) -> None:
+        """把四部位词条刷进玩家 / 鼓劲 / 判定。
+
+        每帧都调：`last_stand` 依赖实时血量，缓存一份就会过期。开销只是几个浮点
+        加乘，120Hz 下可以忽略。
+        """
+        st = self.loadout.apply(self.player)
+        self.energy.gain_mult = st.energy_gain_mult
+        self.energy.graze_mult = st.graze_gain_mult
+        # 定拍：脱拍不重置连击。只改 streak，档位与合拍率统计完全不动。
+        self.judgement.keep_off_streak = self.loadout.has_perk("tempo_anchor")
+
+    def _set_equipped(self, slot: str, item_id: str | None) -> None:
+        """换装并落盘。UI 与调试指令共用这一个入口。"""
+        self.loadout.equip(ITEMS.get(item_id), slot)
+        user_profile.equip(self.profile, slot, item_id)
+        user_profile.save(self.profile)
+        self._sync_loadout()
+
+    def _owned_slots(self, slot: str) -> list:
+        """某部位下玩家实际拥有的装备，按「稀有度降序 → 名称」排，方便一眼看到最好的。"""
+        order = {"jue": 0, "cai": 1, "su": 2}
+        rows = [ITEMS.get(i) for i in self.profile.get("owned", [])]
+        rows = [r for r in rows if r is not None and r.slot == slot]
+        return sorted(rows, key=lambda r: (order.get(r.rarity, 9), r.name))
+
+    def _push_pickup(self, item, seconds: float = 1.4) -> None:
+        self.pickup_cards.append({"item": item, "t": float(seconds), "t0": float(seconds)})
+        del self.pickup_cards[:-4]      # 最多同时挂 4 张，避免刷屏叠字
+
+    def _update_pickup_cards(self, dt: float) -> None:
+        for c in self.pickup_cards:
+            c["t"] = max(0.0, c["t"] - dt)
+        self.pickup_cards = [c for c in self.pickup_cards if c["t"] > 0.0]
+
+    # ------------------------------------------------------------------ 节奏特效
+    def _perk_shock(self, knock: float, radius: float, t: float,
+                    damage: float = 0.0, label: str = "") -> None:
+        """共鸣 / 破阵共用的范围冲击。`damage=0` 时只击退不动血（共鸣的口径）。"""
+        p = self.player
+        touched = 0
+        for e in self.level.hit_targets:
+            if e.dead or abs(e.x - p.x) > radius:
+                continue
+            box = e.aabb()
+            if box.y > p.y + p.height + 1.0:     # 高处的目标不参与，避免隔层命中
+                continue
+            if damage > 0.0:
+                e.take_damage(damage, grade="perfect", source="perk")
+            if knock > 0.0 and not e.dead and getattr(e, "knockbackable", False):
+                e.launch(p.facing)
+            touched += 1
+        if touched:
+            self.renderer.cam.shake(4.5, 0.16)
+            self.hitstop_t = max(self.hitstop_t, 0.035)
+            if label:
+                self._say(label, 0.6, GOLD)
+
+    def _apply_hit_perks(self, ev: dict) -> None:
+        """on_hit / on_perfect。
+
+        `combat.py` 只负责算判定与伤害，装备收益在这里落地——判定层不认识
+        items，装备也改不动判定窗口（ADR-001 的边界）。
+        """
+        if not ev.get("hits"):
+            return
+        grade = self.combat.grade or "off"
+        extra = self.loadout.perk("on_hit", {"grade": grade})
+        if grade == "perfect":
+            extra.update(self.loadout.perk("on_perfect", {"grade": grade}))
+        if not extra:
+            return
+        if extra.get("keep_streak"):
+            self.judgement.keep_off_streak = True
+        if extra.get("bonus_energy"):
+            self.energy.add_bonus(float(extra["bonus_energy"]))
+        if extra.get("shock_knock"):
+            self._perk_shock(float(extra["shock_knock"]),
+                             float(extra.get("shock_radius", 3.0)),
+                             self.audio.audio_time(), label="共鸣")
+
+    def _apply_parry_perk(self, ev: dict) -> None:
+        """on_parry：蓄势——弹反成功额外延长眩晕。"""
+        extra = self.loadout.perk("on_parry", {"perfect": bool(ev.get("parry_perfect"))})
+        if not extra.get("stun_bonus_s"):
+            return
+        target = ev.get("target")
+        if target is None:
+            return
+        cur = float(getattr(target, "stun_t", 0.0))
+        target.stun(cur + float(extra["stun_bonus_s"]))
+
+    def _apply_graze_perk(self) -> None:
+        """on_graze：贴刃——擦弹回血。"""
+        extra = self.loadout.perk("on_graze", {})
+        if not extra.get("heal"):
+            return
+        p = self.player
+        before = p.hp
+        p.hp = min(p.max_hp, p.hp + float(extra["heal"]))
+        if p.hp > before + 1e-6:
+            self._say(f"贴刃 +{p.hp - before:.0f}", 0.6, GOLD)
+
+    def _apply_dash_perk(self) -> None:
+        """on_dash_start：破阵——抢步起步的范围伤害。"""
+        extra = self.loadout.perk("on_dash_start", {})
+        if not extra.get("shock_damage"):
+            return
+        self._perk_shock(0.0, float(extra.get("shock_radius", 2.2)),
+                         self.audio.audio_time(),
+                         damage=float(extra["shock_damage"]), label="")
+
+
+    def _grant_clear_reward(self) -> None:
+        """通关必得一件（定案 #4）：按权重抽，第 6 箱保底出绝，入包并落档。"""
+        pity = int(self.profile.get("chest_since_mythic", 0) or 0)
+        try:
+            item, rarity, counter = ITEMS.roll_drop(self._drop_rng, pity)
+        except ValueError as exc:
+            print(f"[warn] 掉落失败（不影响通关）：{exc}")
+            return
+        is_new = user_profile.add_item(self.profile, item.id)
+        self.profile["chest_since_mythic"] = counter
+        user_profile.save(self.profile)
+        self._last_grant = {"item": item, "rarity": rarity, "is_new": is_new}
+        self._push_pickup(item)
+        self._say(f"获得{'新品 ' if is_new else ''}{item.name}", 1.8,
+                  ITEMS.rarity_color(item.rarity))
 
     # ------------------------------------------------------------------ 手感参数
     def _build_feel_params(self) -> list[FeelParam]:
@@ -252,11 +417,16 @@ class Game:
             str(self.level_spec.get("name", "")),
             self._run_start, end, duration, cleared,
             perfect_rate=float(st.get("perfect_rate", 0.0)),
+            loadout_hash=self.loadout.hash(),
+            equipped=not self.loadout.is_empty(),
         )
         self._run_recorded = True
         self.record_rows = run_records.load()
         self._last_record = row
         self._last_rank = run_records.rank_of(self.record_rows, row)
+        if cleared:
+            # 通关必得一件（定案 #4）。放在 _run_recorded 之后，保证一局只发一次。
+            self._grant_clear_reward()
 
     # ------------------------------------------------------------------ 重置
     def restart(self, full: bool = False) -> None:
@@ -316,6 +486,10 @@ class Game:
             self.char_index = max(0, next((i for i, c in enumerate(CHARACTERS)
                                             if c["id"] == self.selected_char_id), 0))
             self.show_char_menu = True
+        elif item == "行装":
+            self.loadout_slot = 0
+            self.loadout_sel = 0
+            self.show_loadout_menu = True
         elif item == "记录榜":
             self.record_rows = run_records.load()
             self.records_scroll = 0
@@ -328,6 +502,7 @@ class Game:
         self.show_help_menu = False
         self.show_level_menu = False
         self.show_records_menu = False
+        self.show_loadout_menu = False
 
     def _handle_level_menu(self) -> None:
         """关卡选择：上下选关、回车直接开局、Esc 返回。"""
@@ -346,18 +521,54 @@ class Game:
                 self.restart(full=True)
 
     def _handle_records_menu(self) -> None:
-        """记录榜：上下滚动历史记录，Esc 或回车返回。"""
+        """记录榜：上下滚动历史记录，←→ / Tab 切净装·携装，Esc 或回车返回。"""
+        if self._key_edge(pygame.K_TAB) or self._key_edge(pygame.K_LEFT) \
+                or self._key_edge(pygame.K_RIGHT):
+            self.records_tab = "gear" if self.records_tab == "solo" else "solo"
+            self.records_scroll = 0
+        rows = self._records_in_tab()
         if self._key_edge(pygame.K_UP) or self._key_edge(pygame.K_w):
             self.records_scroll = max(0, self.records_scroll - 1)
         if self._key_edge(pygame.K_DOWN) or self._key_edge(pygame.K_s):
-            self.records_scroll = min(max(0, len(self.record_rows) - 9), self.records_scroll + 1)
+            self.records_scroll = min(max(0, len(rows) - 9), self.records_scroll + 1)
         if self._key_edge(pygame.K_RETURN):
             self.show_records_menu = False
+
+    def _records_in_tab(self) -> list[dict]:
+        """按当前 tab 过滤。携装 = 全量（净装成绩也在里面），净装 = 只收空装备栏。"""
+        if self.records_tab == "solo":
+            return [r for r in self.record_rows if not run_records.is_geared(r)]
+        return list(self.record_rows)
 
     def _handle_help_menu(self) -> None:
         """操作说明子界面的输入：Esc 或 回车 返回主菜单。"""
         if self._key_edge(pygame.K_ESCAPE) or self._key_edge(pygame.K_RETURN):
             self.show_help_menu = False
+
+    def _loadout_candidates(self) -> list:
+        """候选列表：第 0 项固定是「卸下」，之后是该部位已拥有的装备。"""
+        return [None] + self._owned_slots(ITEMS_SLOTS[self.loadout_slot])
+
+    def _handle_loadout_menu(self) -> None:
+        """行装：←→ 换部位、↑↓ 选装备、回车穿上 / 卸下、Esc 返回。"""
+        if self._key_edge(pygame.K_LEFT) or self._key_edge(pygame.K_a):
+            self.loadout_slot = (self.loadout_slot - 1) % len(ITEMS_SLOTS)
+            self.loadout_sel = 0
+        if self._key_edge(pygame.K_RIGHT) or self._key_edge(pygame.K_d):
+            self.loadout_slot = (self.loadout_slot + 1) % len(ITEMS_SLOTS)
+            self.loadout_sel = 0
+        slot = ITEMS_SLOTS[self.loadout_slot]
+        cands = self._loadout_candidates()
+        if self._key_edge(pygame.K_UP) or self._key_edge(pygame.K_w):
+            self.loadout_sel = (self.loadout_sel - 1) % max(1, len(cands))
+        if self._key_edge(pygame.K_DOWN) or self._key_edge(pygame.K_s):
+            self.loadout_sel = (self.loadout_sel + 1) % max(1, len(cands))
+        self.loadout_sel = min(self.loadout_sel, max(0, len(cands) - 1))
+        if self._key_edge(pygame.K_RETURN) or self._key_edge(pygame.K_SPACE):
+            pick = cands[self.loadout_sel] if cands else None
+            self._set_equipped(slot, pick.id if pick is not None else None)
+            if pick is not None:
+                self._say(f"已装备 {pick.name}", 1.0, ITEMS.rarity_color(pick.rarity))
 
     def _handle_char_menu(self) -> None:
         """角色选择子界面的输入：左右切换、回车确认、Esc 返回。"""
@@ -407,6 +618,8 @@ class Game:
                     self._handle_records_menu()
                 elif self.show_char_menu:
                     self._handle_char_menu()
+                elif self.show_loadout_menu:
+                    self._handle_loadout_menu()
                 elif self.show_help_menu:
                     self._handle_help_menu()
                 else:
@@ -428,6 +641,7 @@ class Game:
                         self.restart(full=True)
 
             self._update_message(real_dt)
+            self._update_pickup_cards(real_dt)
             self._render(t, real_dt)
             pygame.display.flip()
 
@@ -448,7 +662,8 @@ class Game:
             return True
         # Esc 每帧都采样边沿：子界面先关闭；游戏中只返回菜单；菜单中不做任何事。
         if self._key_edge(pygame.K_ESCAPE):
-            if self.show_level_menu or self.show_records_menu or self.show_char_menu or self.show_help_menu:
+            if (self.show_level_menu or self.show_records_menu or self.show_char_menu
+                    or self.show_help_menu or self.show_loadout_menu):
                 self._close_submenus()
             elif self.state != "menu":
                 self._finish_run(cleared=(self.state == "cleared"))
@@ -467,7 +682,8 @@ class Game:
         if self._key_edge(pygame.K_p):
             self.paused = not self.paused
         if self._key_edge(pygame.K_r) and self.state != "menu" and not any(
-                (self.show_level_menu, self.show_records_menu, self.show_char_menu, self.show_help_menu)):
+                (self.show_level_menu, self.show_records_menu, self.show_char_menu,
+                 self.show_help_menu, self.show_loadout_menu)):
             self.restart(full=True)
         if self._key_edge(pygame.K_1):
             self.music.force_layer("slow")
@@ -512,7 +728,8 @@ class Game:
         if frame.just_pressed("jump"):
             p.request_jump()
         if frame.just_pressed("dash"):
-            p.request_dash()
+            if p.request_dash():
+                self._apply_dash_perk()
 
         # 攻击 / 对击 / 蹲姿挥槌（S+J）/ 劈山（空中 S+J）
         atk_t = frame.first_press_time("attack")
@@ -613,6 +830,7 @@ class Game:
         if ev.get("parry"):
             self._say("合拍弹反！" if ev.get("parry_perfect") else "对击！", 0.9)
             self.audio.schedule(self.audio.audio_time(), self.bank.feedback["parry"], 0.9)
+            self._apply_parry_perk(ev)
         if ev.get("parry_fail"):
             self._say("对击过早", 0.7, ORANGE)
             self.audio.schedule(self.audio.audio_time(), self.bank.feedback["off"], 0.7)
@@ -658,6 +876,9 @@ class Game:
 
         self.elapsed += dt
         p = self.player
+        # 装备数值每帧刷新（last_stand 依赖实时血量），必须早于 p.step——
+        # 否则这一帧的移速还是上一帧的装备状态。
+        self._sync_loadout()
         # 节拍地形：时钟只认 MusicDirector 的拍位（不用 dt 累加），
         # 本帧的实体状态要先刷好，玩家才走在这一帧真实存在的平台上。
         self.level.update_beat(self.music.beat_pos, self.music.bpm)
@@ -683,6 +904,7 @@ class Game:
             self.audio.schedule(t, self.bank.feedback[ev["judge"].grade], 0.9)
         if ev.get("hits"):
             self._hit_feedback(ev["hits"], t)
+            self._apply_hit_perks(ev)
         elif ev.get("sfx") == "hit":
             self.audio.schedule(t, self.bank.feedback["hit"], 0.75)
         if ev.get("broken"):
@@ -742,6 +964,7 @@ class Game:
             if f_ev.get("graze"):
                 self.energy.add_graze()
                 self._say("擦弹 +5", 0.5)
+                self._apply_graze_perk()
             if f_ev.get("hit_boss") and boss is not None and not boss.dead:
                 dmg_ev = boss.take_damage(f_ev["hit_boss"], grade="perfect", source="reflect")
                 self._consume_boss_events(dmg_ev, t)
@@ -935,6 +1158,8 @@ class Game:
                 self._render_records_menu(s)
             elif self.show_char_menu:
                 self._render_char_menu(s)
+            elif self.show_loadout_menu:
+                self._render_loadout_menu(s)
             elif self.show_help_menu:
                 self._render_help_menu(s)
             else:
@@ -998,8 +1223,15 @@ class Game:
                 best_txt,
                 f"合拍率 {st['perfect_rate'] * 100:.0f}% 完美 / {st['good_rate'] * 100:.0f}% 合拍 / {st['off_rate'] * 100:.0f}% 未合拍",
                 f"最高合拍连段 {st['best_streak']}   最高槌花 {self.combat.hit_count}   满堂彩 {self.finisher_count} 次",
-                "按 R 重开   Esc 返回菜单",
             ]
+            # 携装标记（§4.6）：带装备通关要点出来，否则玩家会拿携装成绩跟净装榜比
+            if not self.loadout.is_empty():
+                lines.append("本次为携装通关 — 成绩计入「携装」榜，净装榜只收空装备栏")
+            if self._last_grant is not None:
+                gi = self._last_grant["item"]
+                lines.append(f"获得 {gi.name}（{ITEMS.rarity_name(gi.rarity)}）"
+                             + ("  新品" if self._last_grant.get("is_new") else "  重复"))
+            lines.append("按 R 重开   Esc 返回菜单")
             self.renderer.draw_help(target, lines)
         elif self.paused:
             self.renderer.draw_center_text(target, "暂停", "按 P 继续", GREY)
@@ -1018,6 +1250,252 @@ class Game:
 
         if self.show_debug:
             self.renderer.draw_debug_panel(target, self._debug_lines(t))
+
+        if self.pickup_cards:
+            self._render_pickup_cards(target)
+
+    # ------------------------------------------------------------------ 行装 / 拾取
+    @staticmethod
+    def _wrap_text(text: str, font, max_w: int) -> list[str]:
+        """按像素宽度折行。中文没有空格，只能逐字累加——够用就不要引第三方库。"""
+        lines: list[str] = []
+        cur = ""
+        for ch in text:
+            if ch == "\n":
+                lines.append(cur)
+                cur = ""
+                continue
+            if font.size(cur + ch)[0] > max_w and cur:
+                lines.append(cur)
+                cur = ch
+            else:
+                cur += ch
+        if cur:
+            lines.append(cur)
+        return lines
+
+    def _draw_item_icon(self, surf, item, x: int, y: int, size: int) -> None:
+        """程序化图标：部位符号 + 稀有度色底。
+
+        素材还没产出（`items.json` 的 icon 全为 null），先给一块有辨识度的色牌，
+        比一排空框好读。素材到位后在这里换成贴图即可。
+        """
+        col = ITEMS.rarity_color(item.rarity)
+        box = pygame.Rect(x, y, size, size)
+        pygame.draw.rect(surf, (26, 22, 26), box)
+        pygame.draw.rect(surf, col, box, 2)
+        glyph = {"weapon": "刀", "head": "面", "waist": "腰", "drumstick": "槌"}.get(item.slot, "?")
+        # 必须走仓库的中文字体：Font(None, ...) 的默认字体没有汉字字形，会渲染成方块。
+        f = _icon_font(max(10, int(size * 0.62)))
+        ts = f.render(glyph, True, col)
+        surf.blit(ts, (x + (size - ts.get_width()) // 2, y + (size - ts.get_height()) // 2))
+
+    def _render_pickup_cards(self, s) -> None:
+        """局内拾取卡片：右下角浮出，末段淡出。"""
+        r = self.renderer
+        w, h = 306, 66
+        for i, c in enumerate(reversed(self.pickup_cards)):
+            it = c["item"]
+            a = 1.0 if c["t"] > 0.35 else max(0.0, c["t"] / 0.35)
+            x = SCREEN_W - w - 26
+            y = SCREEN_H - 118 - i * (h + 8)
+            col = ITEMS.rarity_color(it.rarity)
+            panel = pygame.Surface((w, h), pygame.SRCALPHA)
+            pygame.draw.rect(panel, (16, 13, 14, int(228 * a)), panel.get_rect())
+            pygame.draw.rect(panel, (*col, int(240 * a)), panel.get_rect(), 2)
+            # 左侧稀有度色条，一眼分出素/彩/绝
+            pygame.draw.rect(panel, (*col, int(240 * a)), pygame.Rect(0, 0, 5, h))
+            s.blit(panel, (x, y))
+            self._draw_item_icon(s, it, x + 12, y + 12, 42)
+            f1 = r.font_m.render(it.name, True, col)
+            f1.set_alpha(int(255 * a))
+            s.blit(f1, (x + 64, y + 12))
+            tag = f"{ITEMS.rarity_name(it.rarity)} · {ITEMS.slot_name(it.slot)}"
+            f2 = r.font_s.render(tag, True, (205, 200, 190))
+            f2.set_alpha(int(200 * a))
+            s.blit(f2, (x + 64, y + 38))
+
+    def _render_loadout_menu(self, s) -> None:
+        """行装页：左四部位 / 中候选 / 右对比面板。"""
+        from .hud import DIM
+        s.fill((8, 8, 10))
+        mask = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
+        mask.fill((0, 0, 0, 215))
+        s.blit(mask, (0, 0))
+        r = self.renderer
+        cx = SCREEN_W // 2
+        title = r.font_l.render("行装", True, GOLD)
+        s.blit(title, (cx - title.get_width() // 2, 22))
+
+        slot = ITEMS_SLOTS[self.loadout_slot]
+        cands = self._loadout_candidates()
+        self.loadout_sel = min(self.loadout_sel, max(0, len(cands) - 1))
+        pick = cands[self.loadout_sel] if cands else None
+        cur = self.loadout.item_of(slot)
+
+        # ---------------- 左：四个部位
+        lx, ly, lw, lh = 44, 84, 286, 540
+        pygame.draw.rect(s, (12, 11, 15), pygame.Rect(lx, ly, lw, lh))
+        pygame.draw.rect(s, GOLD, pygame.Rect(lx, ly, lw, lh), 2)
+        for i, sl in enumerate(ITEMS_SLOTS):
+            y = ly + 16 + i * 128
+            sel = i == self.loadout_slot
+            box = pygame.Rect(lx + 14, y, lw - 28, 112)
+            pygame.draw.rect(s, (22, 18, 26), box)
+            pygame.draw.rect(s, GOLD if sel else DIM, box, 3 if sel else 1)
+            lab = r.font_m.render(ITEMS.slot_name(sl), True, GOLD if sel else GREY)
+            s.blit(lab, (box.x + 14, box.y + 10))
+            eq = self.loadout.item_of(sl)
+            if eq is not None:
+                self._draw_item_icon(s, eq, box.x + 14, box.y + 42, 44)
+                nm = r.font_s.render(eq.name, True, ITEMS.rarity_color(eq.rarity))
+                s.blit(nm, (box.x + 68, box.y + 48))
+                sub = r.font_s.render(ITEMS.rarity_name(eq.rarity), True, ITEMS.rarity_color(eq.rarity))
+                s.blit(sub, (box.x + 68, box.y + 72))
+            else:
+                empty = r.font_s.render("空", True, GREY)
+                s.blit(empty, (box.x + 14, box.y + 52))
+
+        # ---------------- 中：该部位的候选
+        mx, my, mw, mh = 344, 84, 392, 540
+        pygame.draw.rect(s, (12, 11, 15), pygame.Rect(mx, my, mw, mh))
+        pygame.draw.rect(s, GOLD, pygame.Rect(mx, my, mw, mh), 2)
+        cap = r.font_m.render(f"{ITEMS.slot_name(slot)} · 已拥有 {len(cands) - 1} 件", True, GOLD)
+        s.blit(cap, (mx + 16, my + 12))
+        visible = 8
+        start = max(0, min(self.loadout_sel - visible // 2, max(0, len(cands) - visible)))
+        for i, it in enumerate(cands[start:start + visible]):
+            idx = start + i
+            y = my + 48 + i * 59
+            box = pygame.Rect(mx + 12, y, mw - 24, 52)
+            sel = idx == self.loadout_sel
+            pygame.draw.rect(s, (24, 20, 26), box)
+            if sel:
+                pygame.draw.rect(s, GOLD, box, 2)
+            if it is None:
+                lab = r.font_m.render("— 卸下 —", True, GREY if not sel else WHITE)
+                s.blit(lab, (box.x + 14, box.y + 14))
+            else:
+                col = ITEMS.rarity_color(it.rarity)
+                self._draw_item_icon(s, it, box.x + 8, box.y + 8, 36)
+                nm = r.font_m.render(it.name, True, col)
+                s.blit(nm, (box.x + 54, box.y + 7))
+                tag = f"{ITEMS.rarity_name(it.rarity)} · {ITEMS.slot_name(it.slot)}"
+                tg = r.font_s.render(tag, True, GREY)
+                s.blit(tg, (box.x + 54, box.y + 30))
+                if cur is not None and cur.id == it.id:
+                    on = r.font_s.render("已穿", True, GOLD)
+                    s.blit(on, (box.right - on.get_width() - 12, box.y + 16))
+
+        # ---------------- 右：对比面板
+        # 选中「卸下」时没有候选可比，此时面板改显当前装备详情——
+        # 否则整块右栏三分之一的屏幕只有两行灰字，纯浪费。
+        rx, ry, rw, rh = 748, 84, 488, 540
+        pygame.draw.rect(s, (12, 11, 15), pygame.Rect(rx, ry, rw, rh))
+        pygame.draw.rect(s, GOLD, pygame.Rect(rx, ry, rw, rh), 2)
+        cur_only = pick is None and cur is not None
+        view = pick if pick is not None else cur
+        cap2 = r.font_m.render("当前装备（选中候选可对比）" if cur_only else "对比 · 当前 → 候选",
+                               True, GOLD)
+        s.blit(cap2, (rx + 16, ry + 12))
+        if view is None:
+            tip = r.font_s.render("该部位尚未装备", True, GREY)
+            s.blit(tip, (rx + 16, ry + 60))
+            tip2 = r.font_s.render("↓ 选一件穿上", True, GREY)
+            s.blit(tip2, (rx + 16, ry + 86))
+        else:
+            col = ITEMS.rarity_color(view.rarity)
+            self._draw_item_icon(s, view, rx + 16, ry + 48, 48)
+            nm = r.font_l.render(view.name, True, col)
+            s.blit(nm, (rx + 76, ry + 50))
+            tag = r.font_s.render(f"{ITEMS.rarity_name(view.rarity)} · {ITEMS.slot_name(view.slot)}",
+                                  True, GREY)
+            s.blit(tag, (rx + 76, ry + 82))
+            y = ry + 118
+            for ln in self._wrap_text(view.desc, r.font_s, rw - 40):
+                ds = r.font_s.render(ln, True, (170, 165, 158))
+                s.blit(ds, (rx + 16, y))
+                y += 22
+            y += 8
+            pygame.draw.line(s, (70, 60, 46), (rx + 16, y), (rx + rw - 16, y), 1)
+            y += 12
+            # 词条逐条对比：金 = 提升，灰 = 下降（不用红绿，避免和股市语义混淆）
+            stats_union: list[str] = []
+            for src in (cur, view):
+                if src is None:
+                    continue
+                for st in src.stats:
+                    if st not in stats_union:
+                        stats_union.append(st)
+            if not stats_union:
+                none = r.font_s.render("无词条", True, GREY)
+                s.blit(none, (rx + 16, y))
+                y += 24
+            for st in stats_union:
+                if cur_only:
+                    row = f"{ITEMS.stat_label(st):<6} {ITEMS.format_stat(st, view.value_of(st))}"
+                    rl = r.font_s.render(row, True, (200, 200, 205))
+                else:
+                    cv = cur.value_of(st) if cur is not None else 0.0
+                    pv = view.value_of(st)
+                    delta = pv - cv
+                    color = GOLD if delta > 1e-9 else (GREY if delta < -1e-9 else (200, 200, 205))
+                    arrow = "▲" if delta > 1e-9 else ("▼" if delta < -1e-9 else "＝")
+                    row = (f"{ITEMS.stat_label(st):<6} "
+                           f"{ITEMS.format_stat(st, cv)} → {ITEMS.format_stat(st, pv)}  "
+                           f"{arrow}{ITEMS.format_stat(st, abs(delta))}")
+                    rl = r.font_s.render(row, True, color)
+                s.blit(rl, (rx + 16, y))
+                y += 26
+            y += 4
+            # 特效
+            pname = "—"
+            if view.perk is not None:
+                d = ITEMS.perk_defs.get(view.perk.id, {})
+                pname = f"{d.get('name', view.perk.id)}：{d.get('desc', '')}"
+            elif not cur_only and cur is not None and cur.perk is not None:
+                pname = "（将失去当前特效）"
+            pl = r.font_s.render("特效", True, GOLD)
+            s.blit(pl, (rx + 16, y))
+            y += 24
+            for ln in self._wrap_text(pname, r.font_s, rw - 40):
+                tx = r.font_s.render(ln, True, (230, 180, 70) if view.perk else (150, 145, 140))
+                s.blit(tx, (rx + 16, y))
+                y += 22
+
+            # 全身汇总（把候选替换进去后的结果，这才是玩家真正关心的数字）
+            if cur_only:
+                st2 = self.loadout.stats(1.0)
+                head_txt = "当前全身合计（含上限截断）"
+            else:
+                trial = Loadout(ITEMS, dict(self.loadout.equipped))
+                trial.equip(view, slot)
+                st2 = trial.stats(1.0)
+                head_txt = "换装后全身合计（含上限截断）"
+            y = ry + rh - 116
+            pygame.draw.line(s, (70, 60, 46), (rx + 16, y - 10), (rx + rw - 16, y - 10), 1)
+            hd = r.font_s.render(head_txt, True, GREY)
+            s.blit(hd, (rx + 16, y))
+            y += 24
+            pairs = [("atk_pct", st2.atk_mult - 1.0), ("dr_pct", st2.dr),
+                     ("speed_pct", st2.speed_mult - 1.0),
+                     ("energy_gain_pct", st2.energy_gain_mult - 1.0),
+                     ("graze_gain_pct", st2.graze_gain_mult - 1.0),
+                     ("regen_pct", st2.regen_pct)]
+            seg = (rw - 32) // 3
+            for i, (st, v) in enumerate(pairs):
+                px_ = rx + 16 + (i % 3) * seg
+                py_ = y + (i // 3) * 22
+                caps_hit = st in st2.capped
+                txt = f"{ITEMS.stat_label(st)} {ITEMS.format_stat(st, v)}"
+                if caps_hit:
+                    txt += " 满"
+                col2 = GOLD if caps_hit else (200, 200, 205)
+                s.blit(r.font_s.render(txt, True, col2), (px_, py_))
+
+        hint = r.font_s.render(
+            "←→ 换部位     ↑↓ 选装备     回车 穿上 / 卸下     Esc 返回主菜单", True, GREY)
+        s.blit(hint, (cx - hint.get_width() // 2, SCREEN_H - 34))
 
     def _render_level_menu(self, s) -> None:
         """关卡选择：数据来自 levels.json，新增关卡自动出现在此列表。"""
@@ -1063,7 +1541,11 @@ class Game:
         s.blit(hint, (cx - hint.get_width() // 2, SCREEN_H - 48))
 
     def _render_records_menu(self, s) -> None:
-        """记录榜：左侧历史记录（通关蓝/未通关红），右侧金银铜排行榜与个人前三。"""
+        """记录榜：左侧历史记录（通关蓝/未通关红），右侧金银铜排行榜与个人前三。
+
+        分「净装 / 携装」两个 tab：净装是不带任何装备的成绩，才具备横向可比性；
+        携装是全量（含净装）。默认停在净装——这条是 §4.6 定死的。
+        """
         s.fill((8, 8, 10))
         mask = pygame.Surface((SCREEN_W, SCREEN_H), pygame.SRCALPHA)
         mask.fill((0, 0, 0, 215))
@@ -1073,15 +1555,30 @@ class Game:
         title = r.font_l.render("记录榜 · 排行榜", True, GOLD)
         s.blit(title, (cx - title.get_width() // 2, int(SCREEN_H * 0.035)))
 
+        # tab 按钮：净装 / 携装（左边距与下方记录面板对齐）
+        tabs = (("solo", "净装"), ("gear", "携装（含净装）"))
+        tx = 70
+        for key, label in tabs:
+            on = self.records_tab == key
+            f = r.font_m.render(label, True, GOLD if on else GREY)
+            box = pygame.Rect(tx - 10, 62, f.get_width() + 20, 30)
+            if on:
+                pygame.draw.rect(s, (34, 26, 16), box)
+                pygame.draw.rect(s, GOLD, box, 2)
+            s.blit(f, (tx, 68))
+            tx = box.right + 14
+        note = r.font_s.render("←→ 切换   「净装」= 空装备栏，「携装」= 全量", True, GREY)
+        s.blit(note, (cx - note.get_width() // 2 + 120, 74))
+
         # 左：历史游玩记录
-        lx, ly, lw, lh = 60, 90, 760, 560
+        lx, ly, lw, lh = 60, 104, 760, 546
         pygame.draw.rect(s, (12, 11, 15), pygame.Rect(lx, ly, lw, lh))
         pygame.draw.rect(s, GOLD, pygame.Rect(lx, ly, lw, lh), 2)
         cap = r.font_m.render("游玩记录（通关蓝色 / 未通关红色）", True, GOLD)
         s.blit(cap, (lx + 20, ly + 14))
         head = r.font_s.render("日期        开局      结束      耗时      结果", True, GREY)
         s.blit(head, (lx + 20, ly + 48))
-        rows = self.record_rows
+        rows = self._records_in_tab()
         visible = 9
         self.records_scroll = min(max(0, len(rows) - visible), self.records_scroll)
         for i, row in enumerate(rows[self.records_scroll:self.records_scroll + visible]):
@@ -1097,14 +1594,19 @@ class Game:
             md = run_records.medal(rank)
             txt = (f"{row.get('date', ''):<11} {row.get('start_time', ''):<8} "
                    f"{row.get('end_time', ''):<8} {float(row.get('duration_s', 0)):>6.2f}s  "
-                   f"{md + '牌 ' if md else ''}{'通关' if row.get('cleared') else '未通关'}")
+                   f"{'通关' if row.get('cleared') else '未通关'}")
             lab = r.font_s.render(txt, True, color)
             s.blit(lab, (lx + 20, y))
+            if run_records.is_geared(row):
+                gtag = r.font_s.render("携装", True, ORANGE)
+                s.blit(gtag, (lx + lw - 104, y))
             if md:
-                tag = r.font_s.render(md, True, run_records.medal_color(rank))
-                s.blit(tag, (lx + lw - 36, y))
+                # 奖牌只在行尾用彩色小签出现一次，正文里不再重复「银牌」两个字
+                tag = r.font_s.render(md + "牌", True, run_records.medal_color(rank))
+                s.blit(tag, (lx + lw - 56, y))
         if not rows:
-            empty = r.font_m.render("暂无记录，完成一局后自动写入", True, GREY)
+            empty = r.font_m.render("暂无记录" + ("，先打一局净装吧" if self.records_tab == "solo"
+                                                else "，完成一局后自动写入"), True, GREY)
             s.blit(empty, (lx + 180, ly + 220))
         if len(rows) > visible:
             pg = r.font_s.render(f"↑↓ 滚动  {self.records_scroll + 1}-{min(len(rows), self.records_scroll + visible)} / {len(rows)}",
@@ -1112,13 +1614,14 @@ class Game:
             s.blit(pg, (lx + 20, ly + lh - 34))
 
         # 右：本关排行榜 + 个人前三快
-        rx, ry, rw, rh = 845, 90, 375, 560
+        rx, ry, rw, rh = 845, 104, 375, 546
         pygame.draw.rect(s, (12, 11, 15), pygame.Rect(rx, ry, rw, rh))
         pygame.draw.rect(s, GOLD, pygame.Rect(rx, ry, rw, rh), 2)
         level_id = str(self.level_spec.get("id", "M0-1"))
-        cap2 = r.font_m.render(f"排行榜 · {level_id}", True, GOLD)
+        tab_name = "净装榜" if self.records_tab == "solo" else "携装榜"
+        cap2 = r.font_m.render(f"{tab_name} · {level_id}", True, GOLD)
         s.blit(cap2, (rx + 18, ry + 14))
-        top = run_records.completed(rows, level_id)[:3]
+        top = run_records.completed(rows, level_id, self.records_tab)[:3]
         if top:
             for i, row in enumerate(top):
                 y = ry + 58 + i * 46
@@ -1135,7 +1638,7 @@ class Game:
         pygame.draw.line(s, (70, 60, 46), (rx + 18, sep_y), (rx + rw - 18, sep_y), 2)
         cap3 = r.font_m.render("个人最快 / 第二 / 第三", True, GOLD)
         s.blit(cap3, (rx + 18, sep_y + 14))
-        best = run_records.personal_best(rows, level_id)
+        best = run_records.personal_best(rows, level_id, tab=self.records_tab)
         if best:
             for i, row in enumerate(best):
                 y = sep_y + 56 + i * 46
@@ -1145,8 +1648,14 @@ class Game:
         else:
             none = r.font_s.render("暂无个人通关记录", True, GREY)
             s.blit(none, (rx + 30, sep_y + 60))
+        # 携装榜额外提示：这里比的是「谁堆得更好」，不是纯手法
+        foot = ("携装榜含装备词条收益，不能与净装榜横向对比" if self.records_tab == "gear"
+                else "净装榜锁死空装备栏——这一栏才比的是手法")
+        ft = r.font_s.render(foot, True, GREY)
+        s.blit(ft, (rx + 18, ry + rh - 30))
 
-        hint = r.font_s.render("↑↓ 滚动记录     回车 / Esc 返回主菜单     关闭窗口才退出游戏", True, GREY)
+        hint = r.font_s.render("↑↓ 滚动记录   ←→ 切净装/携装   回车 / Esc 返回主菜单   关闭窗口才退出游戏",
+                               True, GREY)
         s.blit(hint, (cx - hint.get_width() // 2, SCREEN_H - 26))
 
     def _render_char_menu(self, s) -> None:

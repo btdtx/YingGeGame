@@ -21,6 +21,16 @@ def _durs(attack: dict) -> tuple[float, float | None, float]:
 GRADE_MULT = {"perfect": 1.5, "good": 1.3, "off": 1.0}
 
 
+def _atk_mult(player) -> float:
+    """装备伤害倍率。
+
+    这里只读 `player.gear`（由 items.Loadout 每帧写入），不 import items——
+    判定与伤害层不认识装备系统，装备也改不动判定窗口，这是 ADR-001 的边界。
+    """
+    g = getattr(player, "gear", None)
+    return float(getattr(g, "atk_mult", 1.0))
+
+
 def _hitstop_ms(grade: str | None) -> float:
     """按判定档位分级停顿：完美 / 合拍 / 脱拍 = 100 / 70 / 40 ms。"""
     a = DATA.assist
@@ -198,6 +208,7 @@ class PlayerCombat:
             self.hit_count += 1
             self.hit_count_t = 0.0
             ev.update({"parry": True, "parry_perfect": perfect, "judge": res, "target": target,
+                       "stun_s": stun_s,
                        "hitstop_ms": float(DATA.assist["hitstop_max_ms"]), "sfx": "parry"})
             return ev
 
@@ -280,7 +291,7 @@ class PlayerCombat:
     def _resolve_hits(self, player, level, ev: dict) -> None:
         box = self.hitbox(player)
         a = DATA.attacks[self.attack_id]
-        mult = GRADE_MULT.get(self.grade or "off", 1.0)
+        mult = GRADE_MULT.get(self.grade or "off", 1.0) * _atk_mult(player)
         for e in level.hit_targets:
             if e.dead or id(e) in self.hit_set:
                 continue
@@ -311,7 +322,7 @@ class PlayerCombat:
             return
         box = self.hitbox(player)
         dmg = (float(DATA.attacks[self.attack_id]["damage"])
-               * GRADE_MULT.get(self.grade or "off", 1.0))
+               * GRADE_MULT.get(self.grade or "off", 1.0) * _atk_mult(player))
         for w in walls:
             if w.broken or id(w) in self.hit_set:
                 continue
@@ -324,7 +335,7 @@ class PlayerCombat:
 
     def _resolve_aoe(self, player, level, ev: dict) -> None:
         radius = float(DATA.attacks["dive"].get("aoe_radius_units", 2.5))
-        mult = GRADE_MULT.get(self.grade or "off", 1.0)
+        mult = GRADE_MULT.get(self.grade or "off", 1.0) * _atk_mult(player)
         for e in level.hit_targets:
             if e.dead:
                 continue
@@ -344,7 +355,7 @@ class PlayerCombat:
         if not self.energy.can_finish(self.judgement.streak):
             ev["rejected"] = True
             return ev
-        dmg = self.energy.finisher_damage(self.judgement.streak)
+        dmg = self.energy.finisher_damage(self.judgement.streak) * _atk_mult(player)
         radius = float(DATA.energy["finisher_aoe_radius"])
         for e in level.hit_targets:
             if e.dead:

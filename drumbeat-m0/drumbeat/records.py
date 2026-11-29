@@ -51,8 +51,14 @@ def save(records: list[dict]) -> bool:
 
 def append(level_id: str, level_name: str, start: datetime, end: datetime,
            duration_s: float, cleared: bool, player_id: str = "local",
-           perfect_rate: float = 0.0) -> dict:
-    """追加一条游玩记录并落盘，返回刚写入的记录。"""
+           perfect_rate: float = 0.0, loadout_hash: str = "",
+           equipped: bool = False) -> dict:
+    """追加一条游玩记录并落盘，返回刚写入的记录。
+
+    `equipped` / `loadout_hash` 供记录榜分「净装 / 携装」两个 tab（§4.6）。
+    老记录没有这两个字段，读取时按净装处理——历史上本来就没有装备系统，
+    这么解释不会冤枉任何一条成绩。
+    """
     row = {
         "level_id": level_id,
         "level_name": level_name,
@@ -65,6 +71,8 @@ def append(level_id: str, level_name: str, start: datetime, end: datetime,
         "duration_s": round(float(duration_s), 2),
         "cleared": bool(cleared),
         "perfect_rate": round(float(perfect_rate), 4),
+        "loadout_hash": str(loadout_hash or ""),
+        "equipped": bool(equipped),
     }
     records = load()
     records.append(row)
@@ -72,30 +80,51 @@ def append(level_id: str, level_name: str, start: datetime, end: datetime,
     return row
 
 
-def completed(records: list[dict], level_id: str | None = None) -> list[dict]:
-    """通关记录按耗时升序（同一关卡内可比）。"""
+def is_geared(row: dict) -> bool:
+    """该记录是否携装。缺字段 = 老记录 = 净装。"""
+    return bool(row.get("equipped", False))
+
+
+def tab_of(row: dict) -> str:
+    return "gear" if is_geared(row) else "solo"
+
+
+def completed(records: list[dict], level_id: str | None = None,
+              tab: str | None = None) -> list[dict]:
+    """通关记录按耗时升序（同一关卡内可比）。
+
+    `tab`：`"solo"` 只看净装、`"gear"` 看全量（净装 + 携装）、`None` 不过滤。
+    设计上「携装」是包含净装的全量榜——净装成绩在两边都能查到。
+    """
     rows = [r for r in records if r.get("cleared")
             and (level_id is None or r.get("level_id") == level_id)]
+    if tab == "solo":
+        rows = [r for r in rows if not is_geared(r)]
     return sorted(rows, key=lambda r: float(r.get("duration_s", 1e18)))
 
 
 def personal_best(records: list[dict], level_id: str | None = None,
-                  player_id: str = "local", n: int = 3) -> list[dict]:
+                  player_id: str = "local", n: int = 3,
+                  tab: str | None = None) -> list[dict]:
     """个人（本机）最快 / 第二快 / 第三快通关记录。"""
-    rows = [r for r in completed(records, level_id) if r.get("player_id", "local") == player_id]
+    rows = [r for r in completed(records, level_id, tab)
+            if r.get("player_id", "local") == player_id]
     return rows[:n]
 
 
-def best_for_level(records: list[dict], level_id: str) -> dict | None:
-    rows = completed(records, level_id)
+def best_for_level(records: list[dict], level_id: str, tab: str | None = None) -> dict | None:
+    rows = completed(records, level_id, tab)
     return rows[0] if rows else None
 
 
 def rank_of(records: list[dict], row: dict) -> int | None:
-    """返回该记录在对应关卡排行榜中的名次（从 1 开始），未通关返回 None。"""
+    """返回该记录在**自己所属 tab** 里的名次（从 1 开始），未通关返回 None。
+
+    携装成绩拿到净装榜里排名没有意义，所以这里按记录自己的携装状态取榜。
+    """
     if not row.get("cleared"):
         return None
-    for i, r in enumerate(completed(records, row.get("level_id")), 1):
+    for i, r in enumerate(completed(records, row.get("level_id"), tab_of(row)), 1):
         if r is row or (r.get("start_iso") == row.get("start_iso")
                         and r.get("end_iso") == row.get("end_iso")):
             return i

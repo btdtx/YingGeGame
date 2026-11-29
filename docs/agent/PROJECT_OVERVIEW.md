@@ -21,7 +21,7 @@
 | 主语言 | Python 3.10+（README 要求；打包环境为 3.10，开发机实测 3.12.6） |
 | 图形与输入 | pygame（开发机实测 2.6.1，未锁定版本） |
 | 音频 | numpy 程序化锣鼓合成 + sounddevice 输出；设备不可用时降级为 NullAudioEngine（无声但判定可跑） |
-| 数据 | 5 张 JSON 数据表（手感、板式、节拍、招式帧、关卡） |
+| 数据 | 10 张 JSON 数据表（手感、板式、节拍、招式帧、关卡 ×3、镜头、首领、装备） |
 | 构建 | PyInstaller（onefile / windowed），产物 `dist/踏鼓M0.exe` |
 | 目标平台 | Windows 桌面（唯一验证过的平台）；源码理论上跨平台，但 `run.bat` 仅适用于 Windows |
 | 文档工具 | Node.js + `docx ^9.10.0` + `pptxgenjs ^4.0.1`（仅生成 DOCX/PPT，不参与游戏运行） |
@@ -58,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 YingGeGame-main/
 ├─ drumbeat-m0/                 # 游戏工程
 │  ├─ drumbeat/                 # 游戏代码包
-│  │  ├─ data/                  # 5 张 JSON 数据表
+│  │  ├─ data/                  # 10 张 JSON 数据表
 │  │  ├─ app.py                 # 主循环与运行时装配
 │  │  ├─ judgement.py           # 合拍判定核心
 │  │  ├─ audio.py / synth.py    # 音频时钟与程序化锣鼓
@@ -79,7 +79,7 @@ YingGeGame-main/
 | --- | --- | --- |
 | `drumbeat-m0/` | 游戏工程根目录，运行与打包的最小工作区 | 是 |
 | `drumbeat-m0/drumbeat/` | 游戏逻辑包（主循环、判定、战斗、关卡、渲染、音频） | 是 |
-| `drumbeat-m0/drumbeat/data/` | 数值与关卡数据表：`feel_params` / `tempo_layers` / `beat_tables` / `frame_data` / `level_segment` | 是（调参优先改这里） |
+| `drumbeat-m0/drumbeat/data/` | 数值与关卡数据表：`feel_params` / `tempo_layers` / `beat_tables` / `frame_data` / `level_segment` / `levels` / `level_m1` / `camera` / `boss_lantern` / `items` | 是（调参优先改这里） |
 | `drumbeat-m0/assets/` | 成品像素素材：角色、敌人、环境、UI、`manifest.json` | 是（表现层） |
 | `drumbeat-m0/tools/smoke_test.py` | 无窗口冒烟测试，核心验收标准 | 是（验收） |
 | `drumbeat-m0/tools/preview.py` | 无窗口渲染预览，用于美术与镜头验收 | 是（验收） |
