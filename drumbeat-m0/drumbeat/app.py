@@ -129,6 +129,8 @@ class Game:
         self._shake_buf: pygame.Surface | None = None
         self._cinematic_lock = 0.0       # 演出锁定剩余秒数（首领登场期间锁操作）
         self._cam_zone_id: str | None = self.level.current_zone_id or None  # 相机所属 zone
+        self.gear_hint_cd = 0.0          # 机关/锁门文字提示的冷却（避免贴墙时刷屏）
+        self._wall_hinted = False        # 可破坏墙只提示一次
 
         self._apply_character()
         self.feel_params = self._build_feel_params()
@@ -232,6 +234,8 @@ class Game:
         self.renderer.cam.zoom = self.renderer.cam.target_zoom = 1.0
         self.renderer.cam.set_bounds(self.level)
         self._cam_zone_id = self.level.current_zone_id or None
+        self.gear_hint_cd = 0.0
+        self._wall_hinted = False
 
     def _finish_run(self, cleared: bool) -> None:
         """结束当前一局并写入本地记录；重复调用只会落盘一次。"""
@@ -271,6 +275,8 @@ class Game:
             self.renderer.cam.zoom = self.renderer.cam.target_zoom = 1.0
             self.renderer.cam.set_bounds(self.level)
             self._cam_zone_id = self.level.current_zone_id or None
+            self._wall_hinted = False
+            self.gear_hint_cd = 0.0
             self.runs += 1
             self._run_start = datetime.now()
             self._run_recorded = False
@@ -540,6 +546,64 @@ class Game:
         rate = 1.0 + random.uniform(-spread, spread)
         self.audio.schedule(t, self.bank.feedback["hit"], 0.8, rate=rate)
 
+    def _gear_feedback(self, p, t: float) -> None:
+        """弹跳鼓 / 机关 / 锁门 / 破墙的即时反馈。
+
+        集中在一处，因为它们的触发源分属 motion、level 与 combat 三个模块，
+        分散写会变成「有的有反馈有的没有」。
+        """
+        pad = getattr(p, "bounce_pad", None)
+        if pad is not None:
+            p.bounce_pad = None
+            sample = self.bank.samples.get("咚")
+            if sample is not None:
+                try:
+                    self.audio.schedule(t, sample, 1.0)
+                except Exception:          # pragma: no cover - 音频不可用时静默降级
+                    pass
+            self.renderer.cam.shake(2.0, 0.10)
+
+        for sid in self.level.update_switches(p.aabb()):
+            sw = self.level.switches.get(sid)
+            self._say("机关启动", 0.9, GOLD)
+            self.renderer.cam.shake(1.6, 0.12)
+            if sw is not None:
+                self.renderer.spawn_impact(sw.cx, sw.cy, 0.7)
+
+    def _gear_hints(self, p, dt: float) -> None:
+        """贴到锁门 / 可破坏墙时给一次文字提示。
+
+        没有提示时玩家会以为是自己走错了路，而不是「缺个条件」。
+        """
+        self.gear_hint_cd = max(0.0, self.gear_hint_cd - dt)
+        if self.gear_hint_cd > 0.0:
+            return
+        g = self.level.locked_gate_at(p.aabb())
+        if g is not None:
+            self._say("鼓锁未开 · 先按机关", 1.1, ORANGE)
+            self.gear_hint_cd = 2.5
+            return
+        if not self._wall_hinted:
+            for b in getattr(self.level, "breakables", ()):
+                if b.broken:
+                    continue
+                if abs(p.x - (b.rect.x + b.rect.w / 2.0)) < 2.5:
+                    self._say("鼓石墙 · 出槌可碎", 1.4, ORANGE)
+                    self._wall_hinted = True
+                    self.gear_hint_cd = 2.5
+                    return
+
+    def _broken_feedback(self, walls, t: float) -> None:
+        """墙体破开：石屑 + 震动 + 一次打击音。"""
+        if not walls:
+            return
+        for w in walls:
+            self.renderer.spawn_impact(w.rect.x + w.rect.w / 2.0,
+                                       w.rect.y + w.rect.h * 0.5, 1.4)
+        self.renderer.cam.shake(4.0, 0.16)
+        self._say("石墙破开", 0.8, ORANGE)
+        self.audio.schedule(t, self.bank.feedback["hit"], 0.9)
+
     def _consume_events(self, ev: dict) -> None:
         if not ev:
             return
@@ -594,6 +658,9 @@ class Game:
 
         self.elapsed += dt
         p = self.player
+        # 节拍地形：时钟只认 MusicDirector 的拍位（不用 dt 累加），
+        # 本帧的实体状态要先刷好，玩家才走在这一帧真实存在的平台上。
+        self.level.update_beat(self.music.beat_pos, self.music.bpm)
         trap_events = self.level.update_traps(dt, p.aabb())   # 地刺伸缩 + 炸弹状态机
         held = self.inputs.frame.held
         dir_x = (1.0 if held.get("right") else 0.0) - (1.0 if held.get("left") else 0.0)
@@ -605,6 +672,9 @@ class Game:
             jump = False
         p.step(dt, dir_x, jump, bool(held.get("down")), self.combat.busy,
                bool(held.get("up")))
+        # 机关 / 弹跳鼓 / 锁门提示：都要在玩家位移之后结算
+        self._gear_feedback(p, t)
+        self._gear_hints(p, dt)
         # 分区推进：只在这里更新，敌人/炸弹的冻结与相机过门都以它为准
         self.level.update_zone(p.x)
 
@@ -613,6 +683,10 @@ class Game:
             self.audio.schedule(t, self.bank.feedback[ev["judge"].grade], 0.9)
         if ev.get("hits"):
             self._hit_feedback(ev["hits"], t)
+        elif ev.get("sfx") == "hit":
+            self.audio.schedule(t, self.bank.feedback["hit"], 0.75)
+        if ev.get("broken"):
+            self._broken_feedback(ev["broken"], t)
         if ev.get("hitstop_ms"):
             self.hitstop_t = max(self.hitstop_t, float(ev["hitstop_ms"]) / 1000.0)
 
@@ -789,8 +863,10 @@ class Game:
     def _update_camera(self, dt: float = 0.0) -> None:
         """镜头：死区跟随；Boss 登场/战斗/处决按档位变焦，演出期间脚本接管焦点。"""
         cam = self.renderer.cam
-        # 渲染帧也推进一次分区：截图/演出等不走 _step 的场合，镜头边界同样正确
+        # 渲染帧也推进一次分区与节拍：截图/演出等不走 _step 的场合，
+        # 镜头边界与平台显隐同样正确（否则截图会拍到「消失的踏板」）。
         self.level.update_zone(self.player.x)
+        self.level.update_beat(self.music.beat_pos, self.music.bpm)
         self._sync_camera_zone()
         boss = self.level.boss
         ent = DATA.boss.get("entrance", {})

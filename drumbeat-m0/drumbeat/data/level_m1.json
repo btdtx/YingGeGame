@@ -1,5 +1,5 @@
 {
-  "note": "M1-1 三段赛段（Phase 1 验收关）：广场教学 → 窄巷多层（单向平台 + 攀爬梯）→ 祠堂屋顶 Boss。分区只影响激活范围与相机边界，地形仍一次性构建。",
+  "note": "M1-1 三段赛段：广场教学 → 窄巷多层（鼓门 + 节拍踏板 + 攀爬梯 + 机关锁门）→ 祠堂屋顶 Boss。分区只影响激活范围与相机边界，地形仍一次性构建。",
   "id": "M1-1",
   "name": "祠堂深处（三段赛段）",
   "tempo_span": "慢板",
@@ -51,7 +51,8 @@
     { "id": "g_plaza_alley", "from": "plaza", "to": "alley",
       "rect": { "x": 35.4, "y": 0.0, "w": 1.2, "h": 3.0 }, "kind": "walk" },
     { "id": "g_alley_roof", "from": "alley", "to": "roof",
-      "rect": { "x": 65.4, "y": 0.0, "w": 1.2, "h": 3.0 }, "kind": "walk" }
+      "rect": { "x": 65.4, "y": 0.0, "w": 2.4, "h": 6.5 },
+      "kind": "locked", "unlock": "sw_roof_latch" }
   ],
 
   "solids": [
@@ -61,12 +62,40 @@
     { "x": 62.0, "y": -3.0, "w": 6.0, "h": 3.0, "kind": "ground", "zone": "alley" },
     { "x": 68.0, "y": -3.0, "w": 38.0, "h": 3.0, "kind": "ground", "zone": "roof" },
     { "x": 12.0, "y": 1.4, "w": 3.0, "h": 0.6, "kind": "platform", "zone": "plaza" },
-    { "x": 48.0, "y": 3.0, "w": 6.5, "h": 0.4, "kind": "one_way", "zone": "alley" },
-    { "x": 54.5, "y": 1.8, "w": 7.5, "h": 0.4, "kind": "one_way", "zone": "alley" }
+    { "x": 48.0, "y": 3.0, "w": 2.0, "h": 0.4, "kind": "one_way", "zone": "alley" },
+    { "x": 53.0, "y": 3.0, "w": 1.5, "h": 0.4, "kind": "one_way", "zone": "alley" },
+    { "x": 54.5, "y": 1.8, "w": 7.5, "h": 0.4, "kind": "one_way", "zone": "alley" },
+    { "x": 49.4, "y": 0.8, "w": 4.2, "h": 0.4, "kind": "one_way", "zone": "alley" }
   ],
 
   "ladders": [
     { "x": 48.0, "y": 0.0, "w": 1.4, "h": 3.4, "zone": "alley" }
+  ],
+
+  "beat_platforms": [
+    { "id": "bp_alley_gap", "x": 50.0, "y": 3.0, "w": 3.0, "h": 0.4,
+      "period_beats": 4, "opens": [0.0], "open_beats": 3.0,
+      "lead_beats": 2, "fade_s": 0.12, "zone": "alley" }
+  ],
+
+  "beat_gates": [
+    { "id": "bg_alley", "x": 44.8, "y": 0.0, "w": 2.2, "h": 6.5,
+      "period_beats": 4, "opens": [0.0], "open_beats": 2.0,
+      "lead_beats": 2, "fade_s": 0.12, "zone": "alley" }
+  ],
+
+  "switches": [
+    { "id": "sw_roof_latch", "x": 53.8, "y": 3.4, "r": 0.65, "zone": "alley" }
+  ],
+
+  "bounces": [
+    { "id": "bounce_roof", "x": 90.0, "y": -0.5, "w": 2.0, "h": 0.5,
+      "height": 4.2, "zone": "roof" }
+  ],
+
+  "breakables": [
+    { "id": "brk_plaza", "x": 18.6, "y": 0.0, "w": 1.2, "h": 4.0,
+      "hp": 36.0, "zone": "plaza" }
   ],
 
   "hazards": [
@@ -95,17 +124,19 @@
     { "x": 5.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall", "zone": "plaza" },
     { "x": 30.0, "y": 0.0, "w": 0.8, "h": 1.8, "kind": "stone_wall", "zone": "plaza" }
   ],
-  "low_wall_note": "1.8 单位高石墙，须跳跃越过；玩家单跳 3.2 单位。",
+  "low_wall_note": "1.8 单位高石墙，须跳跃越过；玩家单跳 3.2、二段跳约 5.2。鼓门与锁门不靠砖块封顶——那样会在街心立起一根悬空石柱；改成 h=6.5 的整门，视觉上由牌坊的立柱与瓦顶解释「跳不过去」。",
 
   "enemies": [
     { "type": "patrol", "x": 32.0, "patrol_left": 30.5, "patrol_right": 34.5, "zone": "plaza" },
-    { "type": "patrol", "x": 43.0, "patrol_left": 41.0, "patrol_right": 46.5, "zone": "alley" },
-    { "type": "patrol", "x": 64.5, "patrol_left": 62.5, "patrol_right": 65.8, "zone": "alley" }
+    { "type": "patrol", "x": 42.4, "patrol_left": 40.8, "patrol_right": 44.3, "zone": "alley" },
+    { "type": "patrol", "x": 64.5, "patrol_left": 62.5, "patrol_right": 65.0, "zone": "alley" }
   ],
 
   "boss": "lantern_wraith",
   "boss_trigger_x": 86.0,
   "boss_spawn_x": 94.0,
 
-  "design_notes": "广场：地刺/炸弹/矮墙交替教学，24–27 的坑洞考跳距。窄巷：49.5–62 是一道深坑，唯一通路是抓 48 处的木梯上到 3.4 挑台、再向东跳落到 2.2 矮檐、最后跳回地面；坑两侧各一名巡逻兵，负责『上梯前被追、下梯后被接』。屋顶：x=86 触发灯笼魇，x=102 旗杆通关。三段 cam_bounds 各向相邻段外扩，过门时镜头允许范围有重叠区，不会出现整屏硬切。"
+  "design_notes": "广场：地刺/炸弹/矮墙交替教学，24–27 的坑洞考跳距；18.6 是一面 4.0 高的鼓石墙，单跳过不去，要么打碎要么二段跳翻过去。窄巷：49.5–62 是一道深坑，唯一通路是抓 48 处的木梯上到 3.4 挑台；挑台在 50–53 段换成按拍实体化的节拍踏板，掉了会落在 0.8 高的安全网（1.2 顶面）上、不会死，走回梯子重来；过板后踩到 53.8 的机关，屋顶门才解锁。地面 46.2 的鼓门每小节开 2 拍关 2 拍，是进巷第一个节奏考验。屋顶：x=86 触发灯笼魇，90 处的弹跳鼓是躲地面技与够到悬浮首领的手段，x=102 旗杆通关。三段 cam_bounds 各向相邻段外扩，过门时镜头允许范围有重叠区，不会出现整屏硬切。",
+
+  "design_notes_phase2": "机关三件套的用法各有分工：鼓门（beat_gate）管『等时机』，节拍踏板（beat_platform）管『踩点上』，机关锁门（switch + gate locked）管『确认走对了路』。节拍地形的时钟一律取 MusicDirector 的绝对拍位，不用 dt 累加；开合窗口按最高板式 150 BPM 校验也不低于 250ms。"
 }

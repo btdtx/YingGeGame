@@ -385,6 +385,9 @@ class Renderer:
         self._spot_surf: pygame.Surface | None = None   # 登场聚光压暗画布
         self._pit_ramp: pygame.Surface | None = None    # 坑洞压暗的 1px alpha 斜坡
         self._pit_shades: dict[tuple[int, int], pygame.Surface] = {}
+        # 机关的开合插值：鼓门开合、开关按下都要有个 0.1s 的过程，
+        # 否则「门突然消失」会被玩家读成判定错误。按 id 存一份平滑值。
+        self._geo_anim: dict[str, float] = {}
         # 预热素材轮廓：首领坠地时要实时算贴地深度，提前读好避免关键时刻卡顿
         try:
             alpha_mask()
@@ -396,6 +399,7 @@ class Renderer:
         self._hp_fx.reset()
         self._energy_fx.reset()
         self._dust.clear()
+        self._geo_anim.clear()
 
     # ------------------------------------------------------------------ 冲击特效
     def spawn_impact(self, wx: float, wy: float, strength: float = 1.0) -> None:
@@ -469,8 +473,23 @@ class Renderer:
             self._draw_ladder(surf, r)
         for r in getattr(level, "one_way_rects", ()):
             self._draw_one_way(surf, r)
+        self._update_geo(dt, level)
+        for e in getattr(level, "beat_platforms", ()):
+            self._draw_beat_platform(surf, level, e)
+        for pad in getattr(level, "bounces", ()):
+            self._draw_bounce(surf, pad, player)
         for r in level.low_wall_rects:
             self._draw_obstacle(surf, r)
+        for b in getattr(level, "breakables", ()):
+            if not b.broken:
+                self._draw_breakable(surf, b)
+        for e in getattr(level, "beat_gates", ()):
+            self._draw_beat_gate(surf, level, e, dt)
+        for g in getattr(level, "gates", ()):
+            if g.kind == "locked":
+                self._draw_locked_gate(surf, g, not level.switch_pressed(g.unlock), dt)
+        for sw in getattr(level, "switches", {}).values():
+            self._draw_switch(surf, sw, level)
         for r in level.hazard_rects:
             self._draw_spikes(surf, r, level)
         self._draw_bombs(surf, level)
@@ -895,6 +914,262 @@ class Renderer:
             pygame.draw.line(surf, dark, (x0, y + rung_h), (x0 + w, y + rung_h))
             y -= step
         pygame.draw.rect(surf, dark, pygame.Rect(x0, top, w, h), 1)
+
+    # ------------------------------------------------------------------ 机关
+    def _geo_anim_to(self, key: str, target: float, dt: float, rate: float = 9.0) -> float:
+        """把某个机关的表现量一阶跟随到目标值（约 1/rate 秒到位）。
+
+        开合必须有个过程：门瞬间消失会被读成「判定错了」，滑过去才是「我来晚了」。
+        """
+        cur = self._geo_anim.get(key)
+        if cur is None:
+            cur = target
+        else:
+            k = 1.0 - math.exp(-rate * max(0.0, min(0.1, dt)))
+            cur += (target - cur) * k
+        self._geo_anim[key] = cur
+        return cur
+
+    def _update_geo(self, dt: float, level) -> None:
+        tick = getattr(level, "tick_switch_fx", None)
+        if tick is not None:
+            tick(dt)
+
+    def _draw_beat_platform(self, surf, level, e) -> None:
+        """节拍踏板：暖色石板 + 金色描边 + 随拍呼吸的光晕。
+
+        与普通单向平台共用「暖石 + 顶光」这套可站立语言，靠光晕的呼吸区分：
+        玩家必须一眼看出「这块板是活的、它有自己的节拍」。
+        """
+        st = level.beat_state(e.id)
+        a = st.alpha
+        if a <= 0.02:
+            return
+        # 预警不改板体透明度：降到半透会被读成「已经没了」，玩家就不敢踩了。
+        # 改为让描边与光晕在金色与橙红之间跳——「这块板开始躁动」才是要传达的信息。
+        warn = st.warn if st.solid else 0
+        if warn:
+            rate = 4.0 if warn >= 2 else 2.0     # 消失前 1 拍加快一倍
+            hot = int(float(level.beat_pos) * rate) % 2 == 0
+            edge = (255, 96, 40) if hot else (239, 159, 39)
+            glow_k = 1.0 if hot else 0.4
+        else:
+            edge = (239, 159, 39)
+            glow_k = 1.0 - 0.45 * (float(level.beat_pos) % 1.0)   # 每拍呼吸
+        x, bottom = self.cam.to_screen(e.rect.x, e.rect.y)
+        w = max(4, int(round(e.rect.w * self.cam.ppu)))
+        h = max(4, int(round(e.rect.h * self.cam.ppu)))
+        if x > SCREEN_W or x + w < 0:
+            return
+        m = max(4, int(round(0.16 * self.cam.ppu)))
+        plate = pygame.Surface((w + m * 2, h + m * 2), pygame.SRCALPHA)
+        for i in (3, 2, 1):
+            g = i * max(2, m // 3)
+            pygame.draw.rect(plate, edge + (int(44 * a * glow_k),),
+                             pygame.Rect(m - g, m - g, w + g * 2, h + g * 2))
+        body = pygame.Rect(m, m, w, h)
+        pygame.draw.rect(plate, (58, 54, 50, int(255 * a)), body)
+        pygame.draw.rect(plate, (182, 166, 136, int(255 * a)),
+                         pygame.Rect(m, m, w, max(2, h // 2)))
+        # 描边不能吃掉整个板体：板厚只有 0.4 单位（约 32px），边宽按板高比例取
+        pygame.draw.rect(plate, edge + (int((160 + 90 * glow_k) * a),),
+                         body, max(2, h // 8))
+        surf.blit(plate, (x - m, bottom - h - m))
+
+    def _draw_gate_frame(self, surf, r, ppu: float) -> tuple[int, int, int, int]:
+        """牌坊式门框：两根立柱 + 横枋 + 瓦顶。返回门扇可用的内部矩形。
+
+        为什么不做「门 + 上方一段砖」：独立的一段砖在街心看起来就是一根悬空的烟囱。
+        牌坊自带立柱与瓦顶，孤零零站在巷子里也说得通，而且天然解释了「跳不过去」。
+        """
+        x, bottom = self.cam.to_screen(r.x, r.y)
+        w = max(10, int(round(r.w * ppu)))
+        vh = int(round(min(float(r.h), 4.6) * ppu))
+        vtop = bottom - vh
+        roof_h = max(5, int(round(0.42 * ppu)))
+        over = max(3, int(round(0.22 * ppu)))
+        pillar = max(3, int(round(0.30 * ppu)))
+        beam_h = max(3, int(round(0.26 * ppu)))
+        # 瓦顶：梯形，两端外挑
+        pygame.draw.polygon(surf, (58, 52, 48), [
+            (x - over, vtop + roof_h), (x + w + over, vtop + roof_h),
+            (x + w - over // 2, vtop), (x + over // 2, vtop)])
+        lip = max(2, roof_h // 3)
+        pygame.draw.polygon(surf, (150, 34, 30), [
+            (x - over, vtop + roof_h), (x + w + over, vtop + roof_h),
+            (x + w + over, vtop + roof_h - lip), (x - over, vtop + roof_h - lip)])
+        # 立柱
+        for px in (x, x + w - pillar):
+            pygame.draw.rect(surf, (86, 30, 26), pygame.Rect(px, vtop, pillar, vh))
+            pygame.draw.rect(surf, (150, 34, 30), pygame.Rect(px, vtop, pillar, vh), 1)
+        # 横枋 + 金线
+        beam_y = vtop + roof_h
+        pygame.draw.rect(surf, (150, 34, 30), pygame.Rect(x, beam_y, w, beam_h))
+        pygame.draw.rect(surf, (184, 134, 11),
+                         pygame.Rect(x, beam_y + beam_h - 2, w, 2))
+        return (x + pillar, beam_y + beam_h,
+                max(2, w - pillar * 2), max(2, bottom - beam_y - beam_h))
+
+    def _draw_beat_gate(self, surf, level, e, dt: float) -> None:
+        """鼓门：牌坊框 + 两扇上下对开的鼓板。按拍收起，闭合时挡路。"""
+        st = level.beat_state(e.id)
+        closed = self._geo_anim_to(f"gate:{e.id}", 1.0 if st.solid else 0.0, dt)
+        dx, dy, dw, dh = self._draw_gate_frame(surf, e.rect, self.cam.ppu)
+        if closed <= 0.01:
+            return
+        half = dh * closed / 2.0
+        layer = pygame.Surface((dw, dh), pygame.SRCALPHA)
+        face, frame = (96, 22, 22, 235), (150, 34, 30, 240)
+        for y0, y1 in ((0.0, half), (dh - half, float(dh))):
+            r = pygame.Rect(0, int(y0), dw, max(1, int(y1 - y0)))
+            pygame.draw.rect(layer, face, r)
+            pygame.draw.rect(layer, frame, r, max(1, dw // 10))
+        if half > 2:
+            # 门缝金线：闭合时最亮，是「门关上了」最直观的读数
+            pygame.draw.rect(layer, (239, 159, 39, 215),
+                             pygame.Rect(0, int(half) - 1, dw, 2))
+            pygame.draw.rect(layer, (239, 159, 39, 215),
+                             pygame.Rect(0, int(dh - half) - 1, dw, 2))
+        surf.blit(layer, (dx, dy))
+
+    def _draw_locked_gate(self, surf, g, locked: bool, dt: float) -> None:
+        """锁门：同样的牌坊框，门板换成深色木门 + 金色鼓锁。
+
+        锁门必须有可见形体和锁徽：没有视觉的「空气墙」会被玩家读成 bug。
+        解锁只让门板与锁徽淡出，牌坊框留着——不能连门楼一起消失。
+        """
+        k = self._geo_anim_to(f"lock:{g.id}", 0.0 if locked else 1.0, dt, rate=6.0)
+        dx, dy, dw, dh = self._draw_gate_frame(surf, g.rect, self.cam.ppu)
+        a = 1.0 - k
+        if a > 0.02:
+            layer = pygame.Surface((dw, dh), pygame.SRCALPHA)
+            pygame.draw.rect(layer, (48, 26, 22, int(245 * a)), pygame.Rect(0, 0, dw, dh))
+            step = max(4, dw // 3)
+            for i in (1, 2):
+                pygame.draw.line(layer, (30, 16, 14, int(220 * a)),
+                                 (i * step, 0), (i * step, dh), max(1, dw // 12))
+            pygame.draw.rect(layer, (86, 80, 74, int(255 * a)), pygame.Rect(0, 0, dw, dh),
+                             max(1, dw // 8))
+            surf.blit(layer, (dx, dy))
+        if a <= 0.02:
+            return
+        # 鼓锁：门中腰的金环，锁着时亮，解开后随门板一起暗下去
+        r = max(4, int(round(0.26 * self.cam.ppu)))
+        c = r * 2
+        lock = pygame.Surface((r * 4, r * 4), pygame.SRCALPHA)
+        pygame.draw.circle(lock, (239, 159, 39, int(90 * a)), (c, c), r + max(2, r // 3))
+        pygame.draw.circle(lock, (184, 134, 11, int(235 * a)), (c, c), r, max(1, r // 4))
+        pygame.draw.line(lock, (30, 24, 16, int(200 * a)),
+                         (c, c - r // 2), (c, c + r // 2), max(1, r // 5))
+        surf.blit(lock, (dx + dw // 2 - c, dy + dh // 2 - c))
+
+    def _draw_switch(self, surf, sw, level) -> None:
+        """机关：从地基吊起的一枚鼓环。
+
+        做成「地面上的一坨」会被站在上面的角色完全挡住，玩家根本看不到交互物；
+        吊环悬在脚上方 0.85 单位，角色从旁边走过时始终可见，踩上去才重叠。
+        """
+        x, y = self.cam.to_screen(sw.cx, sw.cy)
+        ppu = self.cam.ppu
+        r = max(5, int(round(0.30 * ppu)))
+        base_h = max(2, r // 3)
+        ly = y - int(round(0.85 * ppu))              # 环心：脚上方 0.85 单位
+        # 地基与吊索
+        pygame.draw.rect(surf, (44, 40, 38), pygame.Rect(x - r, y - base_h, r * 2, base_h))
+        pygame.draw.line(surf, (108, 74, 46), (x, y - base_h), (x, ly + r), max(2, r // 5))
+        # 金环：未触发按拍慢闪，触发后常亮
+        beat = float(getattr(level, "beat_pos", 0.0))
+        k = 1.0 if sw.pressed else (1.0 if int(beat * 2.0) % 2 == 0 else 0.35)
+        ring = (239, 159, 39) if sw.pressed else (184, 134, 11)
+        c = r * 2
+        layer = pygame.Surface((r * 4, r * 4), pygame.SRCALPHA)
+        for i, ga in ((0, int(80 * k)), (1, int(44 * k))):
+            pygame.draw.circle(layer, ring + (ga,), (c, c),
+                               r + r // 2 + i * max(2, r // 3), max(1, r // 3))
+        pygame.draw.circle(layer, ring + (int(240 * k),), (c, c), r, max(1, r // 4))
+        # 触发余辉：向外扩散一圈，给「按下去了」一个瞬时反馈
+        if sw.flash_t > 0.0:
+            p = 1.0 - min(1.0, sw.flash_t / 0.6)
+            pygame.draw.circle(layer, (239, 159, 39, int(210 * (1.0 - p))), (c, c),
+                               r + int(r * 1.8 * p), max(1, r // 4))
+        surf.blit(layer, (x - c, ly - c))
+
+
+    def _draw_breakable(self, surf, b) -> None:
+        """可破坏墙：石墙贴图 + 暖褐染色 + 裂缝 + 檐口。
+
+        与不可破坏的石墙共用同一张贴图，靠「暖褐染色 + 始终有的裂纹 + 檐口」
+        区分：玩家必须能一眼认出「这面可以砸」，否则它就是个装饰。
+        """
+        x, bottom = self.cam.to_screen(b.rect.x, b.rect.y)
+        w = max(4, int(round(b.rect.w * self.cam.ppu)))
+        h = max(4, int(round(b.rect.h * self.cam.ppu)))
+        if x > SCREEN_W or x + w < 0:
+            return
+        top = bottom - h
+        spr = self.assets.trap("stone_wall", 0)
+        if spr is None:                                  # pragma: no cover - 缺素材回退
+            pygame.draw.rect(surf, (86, 80, 74), pygame.Rect(x, top, w, h))
+        else:
+            tile_h = max(6, int(round(spr.get_height() * w / max(1, spr.get_width()))))
+            y = top
+            while y < bottom:
+                th = min(tile_h, bottom - y)
+                surf.blit(self.assets.scaled(spr, w, th), (x, y))
+                y += th
+        tint = pygame.Surface((w, h), pygame.SRCALPHA)
+        tint.fill((104, 46, 20, 48))                     # 暖褐：旧墙、可砸
+        surf.blit(tint, (x, top))
+        # 裂缝：始终至少有 1 条，hp 越低越密
+        r = b.hp_ratio
+        n = 1 if r > 0.85 else (2 if r > 0.55 else (3 if r > 0.25 else 4))
+        for i in range(n):
+            cx = x + w // 2 + int((i - 1) * w * 0.16)
+            y0 = top + int(h * (0.10 + 0.20 * i))
+            dx = w // 5 if i % 2 == 0 else -(w // 5)
+            pts = [(cx, y0), (cx + dx, y0 + int(h * 0.14)),
+                   (cx - dx // 2, y0 + int(h * 0.26)),
+                   (cx + dx // 3, y0 + int(h * 0.36))]
+            pygame.draw.lines(surf, (28, 20, 16), False, pts, max(2, w // 14))
+        # 檐口：让它看起来是砌起来的，而不是一根插在地上的方柱
+        cap_h = max(4, int(round(0.16 * self.cam.ppu)))
+        pygame.draw.rect(surf, (122, 98, 74), pygame.Rect(x - 3, top, w + 6, cap_h))
+        pygame.draw.rect(surf, (58, 46, 34), pygame.Rect(x - 3, top + cap_h, w + 6, 2))
+        if b.hit_flash_t > 0.0:
+            fl = pygame.Surface((w, h), pygame.SRCALPHA)
+            fl.fill((255, 245, 220, int(150 * min(1.0, b.hit_flash_t / 0.15))))
+            surf.blit(fl, (x, top))
+        pygame.draw.rect(surf, (26, 24, 22), pygame.Rect(x, top, w, h), 2)
+
+    def _draw_bounce(self, surf, pad, player) -> None:
+        """弹跳鼓：鼓面嵌在地面里，只露出鼓面与一圈金箍。
+
+        鼓面中心正好落在触发面上——玩家踩的是「鼓面」而不是「鼓前面」，
+        压扁动画也从这个面开始，读起来才是「鼓被踩下去了」。
+        """
+        x, gy = self.cam.to_screen(pad.rect.x, pad.rect.y + pad.rect.h)
+        w = max(8, int(round(pad.rect.w * self.cam.ppu)))
+        if x > SCREEN_W or x + w < 0:
+            return
+        squash = 0.0
+        if player is not None and getattr(player, "bounce_t", 0.0) > 0.0:
+            if abs(player.x - (pad.rect.x + pad.rect.w / 2)) <= pad.rect.w:
+                squash = min(1.0, player.bounce_t / 0.28)
+        k = 1.0 - 0.45 * squash
+        # 鼓身：沉进地面的那一段
+        body_h = max(3, int(round(0.18 * self.cam.ppu * k)))
+        pygame.draw.rect(surf, (96, 34, 28), pygame.Rect(x, gy, w, body_h))
+        # 鼓面：压扁的椭圆，中心落在触发面上
+        fh = max(6, int(round(0.32 * self.cam.ppu * k)))
+        face = pygame.Rect(x, gy - fh // 2, w, fh)
+        pygame.draw.ellipse(surf, (198, 176, 142), face)
+        pygame.draw.ellipse(surf, (184, 134, 11), face, max(2, fh // 5))
+        # 鼓钉：沿鼓面上下缘各一排
+        nail = max(2, int(round(0.07 * self.cam.ppu)))
+        for i in range(6):
+            nx = x + int(w * (i + 0.5) / 6.0) - nail // 2
+            ny = face.top + (2 if i % 2 == 0 else fh - nail - 2)
+            pygame.draw.rect(surf, (239, 159, 39), pygame.Rect(nx, ny, nail, nail))
 
     # ------------------------------------------------------------------ 角色
     def _blit_actor(self, surf: pygame.Surface, spr, x: int, y: int,

@@ -64,7 +64,8 @@ def main() -> int:
     check("schema=2", lv.schema == 2, str(lv.schema))
     check("3 个 zone", [z.id for z in lv.zones] == ["plaza", "alley", "roof"],
           str([z.id for z in lv.zones]))
-    check("2 道 walk 门", len(lv.gates) == 2 and all(x.kind == "walk" for x in lv.gates))
+    check("1 道 walk + 1 道 locked 门",
+          [x.kind for x in lv.gates] == ["walk", "locked"], str([x.kind for x in lv.gates]))
     check("初始进入 plaza", lv.current_zone_id == "plaza")
     check("初始激活 plaza+alley", lv.active_zones == {"plaza", "alley"}, str(lv.active_zones))
     widths = [z.w for z in lv.zones]

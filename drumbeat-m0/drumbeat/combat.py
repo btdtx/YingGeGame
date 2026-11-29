@@ -261,6 +261,7 @@ class PlayerCombat:
 
         if phase == "active":
             self._resolve_hits(player, level, ev)
+            self._resolve_breakables(player, level, ev)
 
         if phase == "recovery" and self.attack_id == "dive" and not self.aoe_done:
             self._resolve_aoe(player, level, ev)
@@ -296,6 +297,30 @@ class PlayerCombat:
                 ev.setdefault("hits", []).append(e)
                 ev["hitstop_ms"] = max(ev.get("hitstop_ms", 0.0), _hitstop_ms(self.grade))
                 ev.setdefault("sfx", "hit")
+
+    def _resolve_breakables(self, player, level, ev: dict) -> None:
+        """普通攻击砸可破坏墙。
+
+        只有普通攻击打墙：范围攻击（劈山 AOE）与满堂彩不参与，避免一个大招
+        把整条路上的墙连锁拆完，也避免隐藏区的门槛被无意中绕过。
+        同一刀只结算一面墙一次（复用 hit_set），否则多帧 active 会把墙瞬间打穿。
+        """
+        walls = getattr(level, "breakables", None)
+        hit_fn = getattr(level, "damage_breakable", None)
+        if not walls or hit_fn is None:
+            return
+        box = self.hitbox(player)
+        dmg = (float(DATA.attacks[self.attack_id]["damage"])
+               * GRADE_MULT.get(self.grade or "off", 1.0))
+        for w in walls:
+            if w.broken or id(w) in self.hit_set:
+                continue
+            if not box.overlaps(w.rect):
+                continue
+            self.hit_set.add(id(w))
+            if hit_fn(w, dmg):
+                ev.setdefault("broken", []).append(w)
+            ev["sfx"] = "hit"
 
     def _resolve_aoe(self, player, level, ev: dict) -> None:
         radius = float(DATA.attacks["dive"].get("aoe_radius_units", 2.5))

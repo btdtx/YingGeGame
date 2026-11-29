@@ -52,7 +52,8 @@ TRAE_WORK_data_YingGe/
 │  │  ├─ motion.py              固定步长运动与 AABB 碰撞
 │  │  ├─ combat.py              帧数据战斗状态机与对击弹反
 │  │  ├─ energy.py              鼓劲槽与满堂彩
-│  │  ├─ level.py               关卡分区、地形、障碍与敌人
+│  │  ├─ level.py               关卡分区、地形、障碍、机关与敌人
+│  │  ├─ beatgeo.py            节拍联动地形（按拍实体化 / 开合 / 预警 / 淡出）
 │  │  ├─ inputs.py              统一输入抽象层
 │  │  ├─ hud.py                 渲染、HUD、节拍可视化、调试/手感面板
 │  │  ├─ config.py              数据加载与全局常量
@@ -151,7 +152,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `frame_data.json` | 招式帧数据（startup / active / recovery / 取消窗口） |
 | `level_segment.json` | 关卡布局（地面、平台、陷阱、地面石墙、敌人）— v1 单段 |
 | `levels.json` | 关卡索引（id / 名称 / 文件 / 是否解锁） |
-| `level_m1.json` | M1-1 三段关卡：zones / gates / ladders / one_way 单向平台 |
+| `level_m1.json` | M1-1 三段关卡：zones / gates / ladders / one_way，以及 beat_platforms / beat_gates / switches / breakables / bounces |
 | `camera.json` | 镜头参数（死区、阻尼、前瞻、变焦档位、分区过渡时长） |
 
 关键约定（来自 ADR-001，勿随意改）：
@@ -221,6 +222,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - **陷阱**：伸缩地刺（普通地刺整图上下位移，伸出阶段伤害）+ 地面炸弹（靠近触发引信→爆炸→烟尘，爆炸击飞）；参数见 `level_segment.json` 的 `trap_tuning`
 - **分区地图（v2）**：一关分 3 段（广场 / 窄巷 / 屋顶），非活动段的敌人与炸弹冻结；过门相机边界 0.2s 插值，不硬切
 - **垂直地形**：`one_way` 单向平台（从上方可站、下方可穿）+ 木梯攀爬（上/下移动、跳跃跃离）；M1-1 窄巷必须抓梯越过深坑
+- **节拍地形（Phase 2）**：`beat_platform` 按拍实体化、`beat_gate` 按拍开合；时钟取自 `MusicDirector.beat_pos`，关闭前 2 拍预警、结束后 0.12s 淡出，开合窗口按 150 BPM 校验不低于 250ms
+- **机关三件套**：`switch` 踩到即置位 → 解锁 `gate locked`；`breakable` 石墙吃普通攻击（hp 36，3 下碎）；`bounce` 弹跳鼓把玩家弹起 4.2 单位
 
 ---
 
@@ -315,6 +318,15 @@ python tools/preview.py preview_out 14
 ```bash
 python tools/camera_feel_test.py    # 死区 / 前瞻 / 边界 / 变焦 / 震动归零 / HUD 隔离 / 变调
 python tools/camera_preview.py      # 出 7 张定点截图到 camera_preview_out/
+```
+
+分区地图与机关专项：
+
+```bash
+python tools/zone_test.py           # Phase 1：schema v2 / zone 激活 / 过门相机 / one_way / ladder（35 项）
+python tools/zone_preview.py        # 出 5 张分区截图到 zone_preview_out/
+python tools/beat_geo_test.py       # Phase 2：拍位驱动 / 预警 / 淡出 / 250ms 下限 / 机关 / 破壁 / 弹跳（55 项）
+python tools/beat_preview.py        # 出 13 张机关截图到 beat_preview_out/
 ```
 
 ### 2. 美术接入现状（M1）

@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .config import DATA
@@ -66,6 +67,8 @@ class PlayerBody:
         self.slide_t = 0.0
         self.crouching = False         # S 键按住的蹲姿（仅表现，不改碰撞高度）
         self.climbing = False          # 攀爬态：与梯子重叠且按上下时置位
+        self.bounce_t = 0.0            # 弹跳鼓的压扁余韵（纯表现计时）
+        self.bounce_pad = None         # 本帧踩到的弹跳鼓，由 app 读取后清空
         self.speed_boost_t = 0.0
         self.speed_boost = 1.0
         self.dead = False
@@ -144,6 +147,8 @@ class PlayerBody:
         self.crouching = False
         self.jumps_used = 0
         self.hurt_flash_t = 0.0
+        self.bounce_t = 0.0
+        self.bounce_pad = None
 
     # ------------------------------------------------------------------ 步进
     def step(self, dt: float, dir_x: float, jump_held: bool, down_held: bool,
@@ -152,10 +157,12 @@ class PlayerBody:
             return
 
         m = DATA.motion
+        self.bounce_pad = None
         # 计时器
         self.dash_cd = max(0.0, self.dash_cd - dt)
         self.invincible_t = max(0.0, self.invincible_t - dt)
         self.hurt_flash_t = max(0.0, self.hurt_flash_t - dt)
+        self.bounce_t = max(0.0, self.bounce_t - dt)
         self.jump_buffer_t = max(0.0, self.jump_buffer_t - dt)
         self.speed_boost_t = max(0.0, self.speed_boost_t - dt)
         if self.speed_boost_t <= 0.0:
@@ -310,10 +317,11 @@ class PlayerBody:
         self._move_vertical(dy)
 
     def _move_horizontal(self, dx: float) -> None:
-        # 水平
+        # 水平：阻挡集合含实心地形、未解锁的 locked 门、未破坏的墙与闭合鼓门
         self.x += dx
         box = self.aabb()
-        for s in self.level.solid_rects:
+        blocks = getattr(self.level, "block_rects", None) or self.level.solid_rects
+        for s in blocks:
             if box.overlaps(s):
                 if dx > 0:
                     self.x = s.left - self.WIDTH / 2
@@ -322,10 +330,37 @@ class PlayerBody:
                 self.vx = 0.0
                 box = self.aabb()
 
+    def _bounce_pad_at(self, prev_bottom: float, dy: float):
+        """本帧落点是否踩到弹跳鼓。只有从上方落下才触发（平走撞到侧面不算）。"""
+        pads = getattr(self.level, "bounces", None)
+        if not pads or dy > 0.0:
+            return None
+        half = self.WIDTH / 2.0
+        for pad in pads:
+            top = pad.rect.top
+            if prev_bottom < top - 0.02 or self.y > top:
+                continue
+            if self.x + half > pad.rect.left and self.x - half < pad.rect.right:
+                return pad
+        return None
+
     def _move_vertical(self, dy: float) -> None:
         # 垂直
         prev_bottom = self.y
         self.y += dy
+
+        # 弹跳鼓优先于地面：踩上去不是站住而是被弹起。
+        # 只给垂直初速，水平速度原样保留——带着跑速踩才有飞跃，这是操作而非按钮。
+        pad = self._bounce_pad_at(prev_bottom, dy)
+        if pad is not None:
+            self.y = pad.rect.top
+            self.vy = math.sqrt(2.0 * self.gravity * max(0.2, float(pad.height)))
+            self.on_ground = False
+            self.jumps_used = 0
+            self.bounce_t = 0.28
+            self.bounce_pad = pad
+            return
+
         box = self.aabb()
         self.on_ground = False
         # 垂直吸附只作用于地面（地面为实心，自下而上会顶到其底面）
@@ -341,10 +376,13 @@ class PlayerBody:
                     self.vy = 0.0
                 box = self.aabb()
 
-        # 单向平台 / 浮空横梁 / one_way：仅下落且上一帧脚底在顶面之上才落地。
+        # 单向平台 / 浮空横梁 / one_way / 实体化的节拍踏板：
+        # 仅下落且上一帧脚底在顶面之上才落地。
         # 这样从上方落下能稳稳站在梁顶，从下方可穿过、从侧面不阻挡。
-        for p in (self.level.platform_rects + self.level.one_way_rects
-                  + self.level.low_wall_rects):
+        plats = (self.level.platform_rects + self.level.one_way_rects
+                 + self.level.low_wall_rects
+                 + list(getattr(self.level, "beat_platform_rects", ()) or ()))
+        for p in plats:
             if dy <= 0 and prev_bottom >= p.top - 0.02 and self.y <= p.top:
                 box = self.aabb()
                 if box.right > p.left and box.left < p.right and self.y < p.top:

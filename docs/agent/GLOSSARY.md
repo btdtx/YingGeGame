@@ -75,6 +75,10 @@
 | `Bank` | 程序化锣鼓样本与反馈音库 | `synth.py:114` |
 | `Level` / `Enemy` | 关卡几何/敌人列表；巡逻兵状态机 | `level.py` |
 | `Zone` / `Gate` | 地图分区（激活范围 + 相机边界）与分区之间的门 | `level.py` |
+| `BeatElement` | 按拍开合的节拍地形（`kind` = `platform` / `gate`）；窗口内是「按拍发生的那件事」，鼓门需经 `present_at()` 取反 | `beatgeo.py` |
+| `present_at()` | 把「窗口」翻译成「此刻是否存在」；碰撞与渲染只认这一层 | `beatgeo.py` |
+| `Switch` / `Breakable` / `BouncePad` | 机关开关（踩到置位）／可破坏墙（吃普通攻击）／弹跳鼓（弹起 4.2 单位） | `level.py` |
+| `block_rects` | 水平阻挡集合 = 实心地形 + 未解锁的锁门 + 未破坏的墙 + 闭合鼓门；状态变化时由 `_refresh_block_rects()` 重建 | `level.py` |
 | `Renderer` / `Camera` | 世界与 HUD 绘制；死区 + 指数阻尼、前瞻、边界钳制、动态变焦、世界层震动 | `hud.py`、`data/camera.json` |
 | `Assets` | 贴图预加载、缩放/翻转/叠色缓存 | `assets.py:49` |
 
@@ -101,9 +105,13 @@
 | `zones[].bounds` | 分区的激活范围（只影响实体冻结，不限制移动） |
 | `zones[].cam_bounds` | 分区的相机钳制范围，通常向相邻段外扩形成重叠区 |
 | `zones[].checkpoint_x` | 进段复活点；缺省取 `bounds.x + 2` |
-| `gates[]` | 分区之间的门：`walk`（Phase 1 唯一实现）/`door`/`one_way`/`locked`（Phase 2） |
+| `gates[]` | 分区之间的门：`walk`（已实现）/`locked`（已实现，需 `unlock` 指向的 `switches`）/`door`、`one_way`（仅数据占位） |
 | `solids[].kind` | `ground` 实心 / `platform` 单向浮空 / `one_way` 单向平台 / `stone_wall`（另在 `low_walls`） |
 | `ladders[]` | 攀爬梯 `{x,y,w,h}`，`y` 为底、`h` 为可攀高度；重叠时按上/下攀爬 |
+| `beat_platforms[]` / `beat_gates[]` | 节拍地形：`period_beats` 周期、`opens` 周期内开窗起点、`open_beats` 持续拍数、`lead_beats` 预警提前量、`fade_s` 淡出时长；也兼容 `beats:[1,3]` + `sub` 的按小节写法 |
+| `switches[]` | 机关 `{id,x,y,r}`，玩家 AABB 与半径触发区重叠即置位，重开复位 |
+| `breakables[]` | 可破坏墙 `{x,y,w,h,hp}`，只吃普通攻击，破后移出 `block_rects` |
+| `bounces[]` | 弹跳鼓 `{x,y,w,h,height}`；碰撞顶面必须与地面齐平（`y + h == 地面高度`），否则只能跳上去触发 |
 | `startup_f` / `active_f` / `recovery_f` | 招式三段帧数，按 60fps 换算为秒 |
 | `damage` | 招式基础伤害，命中时乘以判定倍率 |
 | `next` | 连段下一招 id；`null` 表示结束 |

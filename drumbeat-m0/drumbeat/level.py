@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
+from .beatgeo import BeatElement, BeatState, parse_elements, validate as validate_beats
 from .boss import Boss
 from .config import DATA, FRAME_MS
 from .fireball import Fireball
@@ -46,7 +47,12 @@ class Zone:
 
 @dataclass
 class Gate:
-    """zone 之间的门。Phase 1 只消费 `walk`，其余类型只做数据占位。"""
+    """zone 之间的门。
+
+    `walk` 走过即切段；`locked` 需要 `unlock` 指定的 switch 为真，未解锁时
+    作为实体墙挡路（玩家 x 到不了门的另一侧，`update_zone` 因此不会切段）。
+    `door` / `one_way` 仍为数据占位，Phase 3 之后再用。
+    """
 
     id: str
     from_zone: str
@@ -54,6 +60,87 @@ class Gate:
     rect: Rect
     kind: str = "walk"
     unlock: str | None = None
+
+
+class Switch:
+    """机关：玩家身体进入触发区即永久置位（只在本局内有效，重开复位）。
+
+    用圆形半径而不是矩形，是因为它挂在窄挑台上：矩形四角容易在玩家擦边
+    经过时误触，圆形触发区与「踩到开关」的体感更一致。
+    """
+
+    def __init__(self, spec: dict, zone: str = ""):
+        self.id = str(spec["id"])
+        self.cx = float(spec["x"])
+        self.cy = float(spec.get("y", 0.0))
+        self.r = float(spec.get("r", 0.7))
+        self.zone = zone
+        self.pressed = False
+        self.flash_t = 0.0           # 触发后的高亮余辉
+
+    def trigger_rect(self) -> Rect:
+        return Rect(self.cx - self.r, self.cy - self.r, self.r * 2.0, self.r * 2.0)
+
+    def reset(self) -> None:
+        self.pressed = False
+        self.flash_t = 0.0
+
+
+class Breakable:
+    """可破坏墙体：实心，受击扣 hp，破后移除碰撞。
+
+    只吃普通攻击（见 `combat._resolve_hits`）：范围攻击与满堂彩不打墙，
+    避免「一个大招把整条路的墙全拆了」这种不受控的连锁。
+    """
+
+    def __init__(self, spec: dict, zone: str = ""):
+        self.id = str(spec.get("id", f"brk_{spec.get('x', 0.0)}"))
+        self.rect = Rect(float(spec["x"]), float(spec["y"]),
+                         float(spec.get("w", 1.0)), float(spec.get("h", 4.0)))
+        self.max_hp = float(spec.get("hp", 36.0))
+        self.hp = self.max_hp
+        self.broken = False
+        self.hit_flash_t = 0.0
+        self.zone = zone
+        self.drop = spec.get("drop")
+
+    def aabb(self) -> Rect:
+        return self.rect
+
+    @property
+    def hp_ratio(self) -> float:
+        return max(0.0, self.hp / max(1e-6, self.max_hp))
+
+    def take_damage(self, amount: float) -> bool:
+        """返回是否在这一击破开。"""
+        if self.broken:
+            return False
+        self.hp -= float(amount)
+        self.hit_flash_t = 0.15
+        if self.hp <= 0.0:
+            self.hp = 0.0
+            self.broken = True
+            return True
+        return False
+
+    def reset(self) -> None:
+        self.hp = self.max_hp
+        self.broken = False
+        self.hit_flash_t = 0.0
+
+
+@dataclass
+class BouncePad:
+    """弹跳鼓：从上方落到顶面时把玩家弹起 `height` 单位（第 8 节定案 4.2）。
+
+    只给垂直初速，水平速度原样保留：想借它越坑就得带着跑速踩上去，
+    这样「踩鼓」才是一个操作动作而不是一个按钮。
+    """
+
+    id: str
+    rect: Rect
+    height: float = 4.2
+    zone: str = ""
 
 
 class Bomb:
@@ -442,6 +529,54 @@ class Level:
         self.ladders = [Rect(l["x"], l["y"], float(l.get("w", 1.4)), float(l["h"]))
                         for l in d.get("ladders", ())]
 
+        # ---------------------------------------------------------------- Phase 2 机关
+        # 节拍地形：解析即校验窗口下限，配置错了在加载时就炸，不留到玩的时候才发现
+        bpm_max = max(float(l["bpm"]) for l in DATA.tempo["layers"])
+        self.beat_platforms = parse_elements(d, DATA.bar_beats, "platform", "beat_platforms")
+        self.beat_gates = parse_elements(d, DATA.bar_beats, "gate", "beat_gates")
+        validate_beats(self.beat_platforms + self.beat_gates, bpm_max)
+        self.beat_elements: list[BeatElement] = self.beat_platforms + self.beat_gates
+        for e in self.beat_elements:
+            e.zone = self._zone_id_for({"zone": e.zone}, e.rect.x + e.rect.w / 2.0)
+        self.beat_pos = 0.0
+        self.beat_states: dict[str, BeatState] = {}
+        self._beat_solid: list[Rect] = []      # 当前实体化的节拍踏板（可站立）
+        self._beat_block: list[Rect] = []      # 当前闭合的鼓门（挡路）
+
+        # 机关开关
+        self.switches: dict[str, Switch] = {}
+        for s in d.get("switches", ()) or ():
+            sw = Switch(s)
+            sw.zone = self._zone_id_for(s, sw.cx)
+            self.switches[sw.id] = sw
+        # 数据体检：locked 门引用了不存在的机关，等于永远开不了，属于配置错误
+        for g in self.gates:
+            if g.kind == "locked" and g.unlock not in self.switches:
+                raise ValueError(f"locked 门 {g.id} 引用了不存在的机关 {g.unlock!r}")
+
+        # 弹跳鼓
+        self.bounces: list[BouncePad] = []
+        for b in d.get("bounces", ()) or ():
+            pad = BouncePad(
+                id=str(b.get("id", f"bounce_{b.get('x', 0.0)}")),
+                rect=Rect(float(b["x"]), float(b.get("y", 0.0)),
+                          float(b.get("w", 2.0)), float(b.get("h", 0.5))),
+                height=float(b.get("height", 4.2)),
+            )
+            pad.zone = self._zone_id_for(b, pad.rect.x + pad.rect.w / 2.0)
+            self.bounces.append(pad)
+
+        # 可破坏墙
+        self.breakables: list[Breakable] = []
+        for b in d.get("breakables", ()) or ():
+            bk = Breakable(b)
+            bk.zone = self._zone_id_for(b, bk.rect.x + bk.rect.w / 2.0)
+            self.breakables.append(bk)
+
+        # 水平阻挡集合：实心地形 + 未解锁的 locked 门 + 未破坏的墙 + 闭合鼓门。
+        # 由 _refresh_block_rects 在状态变化时重建，运动中直接读，不在每帧拼列表。
+        self.block_rects: list[Rect] = list(self.solid_rects)
+
         self.enemy_specs = d["enemies"]
         self.enemies: list[Enemy] = []
         self.boss: Boss | None = None
@@ -582,6 +717,96 @@ class Level:
                 return l
         return None
 
+    # ------------------------------------------------------------------ 机关
+    def switch_pressed(self, sid: str | None) -> bool:
+        """机关是否已置位。无 unlock 的门视为常开。"""
+        if not sid:
+            return True
+        sw = self.switches.get(str(sid))
+        return bool(sw is not None and sw.pressed)
+
+    def update_switches(self, box: Rect) -> list[str]:
+        """玩家进入触发区即置位。返回本帧新触发的机关 id（用于音画反馈）。"""
+        fired: list[str] = []
+        for sw in self.switches.values():
+            if sw.pressed:
+                continue
+            if box.overlaps(sw.trigger_rect()):
+                sw.pressed = True
+                sw.flash_t = 0.6
+                fired.append(sw.id)
+        if fired:
+            self._refresh_block_rects()
+        return fired
+
+    def tick_switch_fx(self, dt: float) -> None:
+        for sw in self.switches.values():
+            sw.flash_t = max(0.0, sw.flash_t - float(dt))
+
+    def damage_breakable(self, wall: "Breakable", damage: float) -> bool:
+        """对一面墙结算一次伤害；返回是否在这一击破开（破开时立即刷新阻挡）。"""
+        if wall.broken:
+            return False
+        if wall.take_damage(damage):
+            self._refresh_block_rects()
+            return True
+        return False
+
+    def _refresh_block_rects(self) -> None:
+        """重建水平阻挡集合。只在门/墙/鼓门状态变化时调用，不在每帧调。"""
+        rects = list(self.solid_rects)
+        for g in self.gates:
+            if g.kind == "locked" and not self.switch_pressed(g.unlock):
+                rects.append(g.rect)
+        for b in self.breakables:
+            if not b.broken:
+                rects.append(b.rect)
+        rects.extend(self._beat_block)
+        self.block_rects = rects
+
+    def locked_gate_at(self, box: Rect) -> Gate | None:
+        """玩家正顶着的锁门（用于「锁住了」提示）。"""
+        for g in self.gates:
+            if g.kind == "locked" and not self.switch_pressed(g.unlock):
+                if box.overlaps(g.rect) or Rect(box.x - 0.4, box.y, box.w + 0.8,
+                                                 box.h).overlaps(g.rect):
+                    return g
+        return None
+
+    # ------------------------------------------------------------------ 节拍地形
+    def update_beat(self, beat_pos: float, bpm: float) -> None:
+        """按绝对拍位刷新节拍地形的实体状态（渲染与碰撞共用同一份结果）。
+
+        时钟必须来自 `MusicDirector.beat_pos`——用 dt 累加会被帧率漂移吃掉，
+        几小节后平台就和鼓点错开了。
+        """
+        if not self.beat_elements:
+            return
+        self.beat_pos = float(beat_pos)
+        solid: list[Rect] = []
+        block: list[Rect] = []
+        for e in self.beat_elements:
+            st = e.present_at(self.beat_pos, bpm)
+            self.beat_states[e.id] = st
+            if not st.solid:
+                continue
+            (solid if e.kind == "platform" else block).append(e.rect)
+        # 列表不变就不重建阻挡集合（淡出期 0.12s 内容不变，正好省下来）
+        changed = solid != self._beat_solid or block != self._beat_block
+        self._beat_solid = solid
+        self._beat_block = block
+        if changed:
+            self._refresh_block_rects()
+
+    @property
+    def beat_platform_rects(self) -> list[Rect]:
+        """当前实体化、可站立的节拍踏板（供 motion 的垂直吸附使用）。"""
+        return self._beat_solid
+
+    def beat_state(self, element_id: str) -> BeatState:
+        from .beatgeo import CLOSED
+        return self.beat_states.get(element_id, CLOSED)
+
     def reset(self) -> None:
         self.enemies = []
         for s in self.enemy_specs:
@@ -596,6 +821,14 @@ class Level:
         self.spike_active = False
         for b in self.bombs:
             b.reset()
+        for sw in self.switches.values():
+            sw.reset()
+        for bk in self.breakables:
+            bk.reset()
+        self.beat_states.clear()
+        self._beat_solid = []
+        self._beat_block = []
+        self._refresh_block_rects()
         self._reset_zone_state()
 
     def engage_boss(self) -> bool:

@@ -26,4 +26,9 @@
 2. **表现层状态映射写死在 `hud.py`**：玩家攻击一律显示 `charge.png`、站立复用 `run_0`、敌人 `stun` 用 `block`；新增素材不会自动生效，必须同步修改 `hud.py` 的状态选择与 `assets.py` 映射。
 3. **JSON 字段漂移**：`cancel_window_f`、`cancel_window_pct`、`crossfade_ms`、`min_speed/max_speed`、`break_wall` 等字段存在于数据表但未被代码读取；调参前先确认代码是否真的消费该字段。
 4. **关卡双版本与敌人类型**：`levels.json` 已是关卡索引（M0-1 为 schema v1 单段，M1-1 为 v2 三段）；`Level` 必须保留「无 `zones` 时退化为单区」的兼容分支，改动后要同时跑 M0-1 与 M1-1。敌人 `spec["type"]` 仍未参与分派，只有一种巡逻兵。
-5. **素材与发布债**：`assets/manifest.json` 未被运行时代码读取，玩家素材缩放不一致（`run_0..3` 为 1/6，`charge/jump/death` 为 1/3）；无 CI，版本 `0.1.0` 未嵌入 exe，发布前只能靠本地 `smoke_test` 验收。
+5. **机关系统（Phase 2）的三条硬约束**：
+   - **节拍地形的时钟只能取 `MusicDirector.beat_pos`**，不许用 `dt` 累加；鼓门的「开窗」语义与踏板相反（窗口内=可通行），一律走 `BeatElement.present_at()`，不要在下游自己判断 `kind`。
+   - **`open_beats` 按最高板式 150 BPM 校验不得低于 250ms**，`beatgeo.validate()` 在加载时就会抛错；调这个值前先算 `open_beats * 60000 / 150`。
+   - **二段跳可达约 5.2 单位**，任何「拦住玩家」的垂直机关（鼓门、锁门）高度必须覆盖到不可达高度（现在统一 `h=6.5` 的整门），否则能被翻过去；`breakable` 只做**可绕过的墙**，不做唯一通路。
+6. **机关的三处「隐形耦合」**：`level.block_rects` 由 `_refresh_block_rects()` 在门/墙/鼓门状态变化时重建（不要每帧手工拼），`motion` 的横向碰撞只读它；`level.update_beat()` 必须在 `p.step()` 之前跑（否则玩家走在上帧的平台上）；`combat._resolve_breakables()` 只吃普通攻击，AOE 与满堂彩不打墙。
+7. **素材与发布债**：`assets/manifest.json` 未被运行时代码读取，玩家素材缩放不一致（`run_0..3` 为 1/6，`charge/jump/death` 为 1/3）；无 CI，版本 `0.1.0` 未嵌入 exe，发布前只能靠本地 `smoke_test` 验收。

@@ -106,6 +106,18 @@
 - 数据差异：`level_segment.json` 的 `pixels_per_unit=40` 未被代码使用，实际为 `config.PIXELS_PER_UNIT=80`；`view_width/height` 未被代码读取。[确认/未知]
 - 状态：[确认] M0-1（v1 单段）与 M1-1（v2 三段：广场/窄巷/屋顶）两关；M1-1 的窄巷 49.5–62 为深坑，必须抓梯上挑台通过。验收：`tools/zone_test.py`、`tools/zone_preview.py`。Boss 触发与通关见 `BOSS_SYSTEM.md`。
 
+### 机关与节拍地形（Phase 2）
+
+- 职责：把「节奏」从战斗判定扩展到移动路线——按拍实体化的踏板、按拍开合的鼓门，以及开关/锁门/可破坏墙/弹跳鼓四件机关。
+- 入口：`Game._step` 开头调 `Level.update_beat(music.beat_pos, music.bpm)`，`Game._update_camera` 再调一次（截图/演出不走 `_step` 时兜住显隐）；`Game._gear_feedback` 结算弹跳鼓与机关触发，`Game._gear_hints` 给锁门/破壁的文字提示，`Game._broken_feedback` 结算破墙。
+- 核心类与方法：`BeatElement` / `BeatState` / `parse_elements` / `validate`（beatgeo.py；`state_at` 是纯函数，`present_at` 负责把「窗口」翻成「是否存在」）；`Level.update_beat` / `beat_platform_rects` / `beat_state` / `update_switches` / `switch_pressed` / `damage_breakable` / `_refresh_block_rects` / `locked_gate_at`（level.py）；`Switch` / `Breakable` / `BouncePad`（level.py 顶部）；`PlayerBody._bounce_pad_at`（motion.py）；`PlayerCombat._resolve_breakables`（combat.py）；渲染侧 `Renderer._draw_beat_platform` / `_draw_gate_frame` / `_draw_beat_gate` / `_draw_locked_gate` / `_draw_switch` / `_draw_breakable` / `_draw_bounce` / `_geo_anim_to`（hud.py）。
+- 时钟：只取 `MusicDirector.beat_pos`（绝对拍位），**不用 dt 累加**。`state_at(beat_pos, bpm)` 无状态，任意时刻可采样，便于单测。
+- 语义要点：踏板的窗口 = 实体可踩；鼓门的窗口 = 开着可通行（两者相反，统一由 `present_at()` 取反）。预警量 `lead = min(配置值, max(0.5, open_beats - 1))`，保证窗口里至少留 1 拍不闪；窗口结束后 `fade_s` 内仍是实体并淡出。
+- 碰撞接入：横向读 `Level.block_rects`（实心地形 + 未解锁锁门 + 未破坏墙 + 闭合鼓门，状态变化时才重建）；纵向在 `_move_vertical` 的平台列表里追加 `beat_platform_rects`；弹跳鼓在垂直积分开头判定，命中即给 `sqrt(2*g*height)` 的垂直初速并 return。
+- 校验：`beatgeo.validate()` 在 `Level.__init__` 里按**最高板式 150 BPM** 校验 `open_beats * 60000 / 150 >= 250ms`，不达标抛 `ValueError`；`locked` 门引用了不存在的 `switches` id 也抛错。
+- 数值位置：窗口参数（`period_beats/opens/open_beats/lead_beats/fade_s`）在 `level_m1.json`；破墙 hp、弹跳高度在各自条目；`fade_s` 默认 0.12、`bounce.height` 默认 4.2、`breakable.hp` 默认 36。
+- 状态：[确认] 验收 `tools/beat_geo_test.py`（55 项）+ `tools/beat_preview.py`（13 张截图）。未实现：`pulse_spike`；`bounce` 的「必须借助」楼层待垂直镜头。
+
 > 批次 3：物品/背包/任务、存档/设置/本地化、物理/碰撞/寻路、网络/多人（只读）。
 
 ### 物品/背包/任务

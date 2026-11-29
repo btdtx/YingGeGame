@@ -57,7 +57,8 @@
 | U-06 | `hud._player_state` 当前：攻击用 `charge.png`；站立用 11.25 的 `idle`/`idle_l` 4 帧循环；跑动与滑行按 facing 取 `run`/`run_l`（各 24 帧、位移驱动，滑行另加 0.55 纵向缩放）；下蹲用 `crouch`/`crouch_l`；敌人 `stun` 用 `block`、死亡用 `defeat_0..2`；无逐招式帧动画。[确认] |
 | U-07 | `PARALLAX_LAYERS` 当前为 `far`（远景层_1，锁定焦距、带雾）+ `cloud1` + `mid`；`FOREGROUND_LAYER` 仅 `fore`；`cloud2`、`fore_2..4`、`far2..4` 仍未使用；`win/win_alt/lose` 未被 HUD 使用；`pixels_per_unit`、`break_wall`、`frame_data.parry` 未被逻辑/表现层消费。[确认] |
 | U-08 | U-01 为批次 1–4 历史结论：第一关最终首领「灯笼魇」现已实现（`boss.py`/`fireball.py`/`boss_lantern.json`/36 帧素材），含三阶段、破灯、火球反弹、落地销毁、擦弹/受击鼓劲与两层暗化，详见 `BOSS_SYSTEM.md`。剩余未知：Boss 结算未用 `win/lose.png`、无独立 Boss 音乐、无破灯教学关。[确认/部分待办] |
-| U-09 | 关卡 v2（`level_m1.json`）已落地：3 zone、2 道 walk 门、1 部木梯、2 层 one_way。`zones[].bg`（视差系数覆写）与 `zones[].music`（换板参考）已被解析但**尚未被渲染/音乐消费**；垂直镜头未实现，可站立高度上限约 3.4 单位（再高会顶到 HUD 安全区）。[确认/待办] |
+| U-09 | 关卡 v2（`level_m1.json`）已落地：3 zone、1 道 walk + 1 道 locked 门、1 部木梯、4 层 one_way、1 组 `beat_platform`、1 道 `beat_gate`、1 个 `switch`、1 面 `breakable`、1 面 `bounce`。`zones[].bg`（视差系数覆写）与 `zones[].music`（换板参考）已被解析但**尚未被渲染/音乐消费**；垂直镜头未实现，可站立高度上限约 3.4 单位（再高会顶到 HUD 安全区）。[确认/待办] |
+| U-10 | Phase 2 遗留：`pulse_spike`（随拍伸缩地刺）未实现；`bounce` 的「必须借助它才能上去的楼层」在当前无垂直镜头下无处安放（可站立面最高 3.4，而 3.5–5.0 档需要垂直镜头），暂时只作为屋顶的机动/够高手段；`beat_*` 的窗口参数尚未经过真人试玩调参（当前 踏板 4 拍周期开 3 拍、鼓门 4 拍周期开 2 拍）。[待办] |
 
 ## 三、风险清单
 
