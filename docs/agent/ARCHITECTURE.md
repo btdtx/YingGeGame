@@ -89,6 +89,6 @@ run.py
 - `Game` 同时负责装配、输入分发、固定步长、敌人/陷阱伤害、鼓劲、音乐推进、渲染、日志导出，是典型的 God Object；新增子系统需改 `__init__` 与 `_step`（app.py:40、323）。[确认]
 - 渲染层直接读取玩法对象字段（`player.dead/on_ground/sliding`、`enemy.state/hp`），没有视图模型或场景抽象（hud.py:226-297）。[确认]
 - 关卡只有单文件 `level_segment.json`，`Data` 与 `Level` 都没有按 id 加载的入口；敌人 `spec["type"]` 未被读取（config.py:50、level.py:153-158）。[确认]
-- 表现层状态映射硬编码在 `hud.py`：玩家攻击一律用 `charge.png`、站立复用 `run_0`、敌人 `stun` 用 `block`（hud.py:226-239、278-279）。[确认]
+- 表现层状态映射集中在 `hud.py:_player_state`：玩家攻击用 `charge.png`、站立用 `idle`/`idle_l`、跑动按 facing 取 `run`/`run_l` 各 24 帧（自带朝向）、敌人 `stun` 用 `block`；素材键登记在 `assets.py:PLAYER_FILES`。[确认]
 - `Assets` 同步预加载全部素材，当前规模（31 项）可接受；没有异步/分包机制（assets.py:78-88）。[确认]
 - 无存档、设置持久化、网络、热更新或 Mod 机制（见 SYSTEMS.md 批次 3/4）。[确认]

@@ -38,8 +38,10 @@ if sys.platform == "win32":
 
 # 逻辑状态 → 素材文件名（按状态可多帧）
 PLAYER_FILES = {
-    "run": ["run_0.png", "run_1.png", "run_2.png", "run_3.png",
-            "run_4.png", "run_5.png"],
+    # runing 全新跑动素材：左右各 24 帧（2 个 12 帧循环），分别绘制、自带朝向，
+    # 不做水平翻转。全局统一裁剪框保证逐帧角色位置稳定、脚底精确贴画布底部。
+    "run": [f"run_r_{i}.png" for i in range(24)],
+    "run_l": [f"run_l_{i}.png" for i in range(24)],
     # 11.25 新增：左右待机各 4 帧（按标注顺序 1→4）
     "idle": ["idle_r_0.png", "idle_r_1.png", "idle_r_2.png", "idle_r_3.png"],
     "idle_l": ["idle_l_0.png", "idle_l_1.png", "idle_l_2.png", "idle_l_3.png"],
@@ -51,7 +53,7 @@ PLAYER_FILES = {
     "death": ["death.png"],
 }
 # 这些状态的素材自带朝向（右向帧 / 左向帧），绘制时不应再按 facing 翻转
-FACING_DIRECT_STATES = ("idle", "idle_l", "crouch", "crouch_l")
+FACING_DIRECT_STATES = ("idle", "idle_l", "crouch", "crouch_l", "run", "run_l")
 ENEMY_FILES = {
     "walk": ["walk.png"],
     "idle": ["idle.png"],

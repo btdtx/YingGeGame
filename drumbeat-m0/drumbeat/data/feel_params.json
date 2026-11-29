@@ -23,6 +23,7 @@
     "hitstop_max_ms": 100,
     "hitstop_finisher_ms": 120,
     "camera_lookahead_ratio": 0.35,
+    "run_frame_dist": 0.30,
     "cancel_window_pct": 40
   },
   "combat": {

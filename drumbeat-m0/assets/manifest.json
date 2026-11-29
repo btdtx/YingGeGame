@@ -166,102 +166,6 @@
   ],
   "assets": [
     {
-      "source": "跑动四帧.png",
-      "output": "characters/player/run_0.png",
-      "category": "player",
-      "native_size": [
-        677,
-        891
-      ],
-      "final_size": [
-        112,
-        148
-      ],
-      "state": "run",
-      "frame": 0,
-      "scale_1/": 6
-    },
-    {
-      "source": "跑动四帧.png",
-      "output": "characters/player/run_1.png",
-      "category": "player",
-      "native_size": [
-        743,
-        895
-      ],
-      "final_size": [
-        123,
-        149
-      ],
-      "state": "run",
-      "frame": 1,
-      "scale_1/": 6
-    },
-    {
-      "source": "跑动四帧.png",
-      "output": "characters/player/run_2.png",
-      "category": "player",
-      "native_size": [
-        713,
-        891
-      ],
-      "final_size": [
-        118,
-        148
-      ],
-      "state": "run",
-      "frame": 2,
-      "scale_1/": 6
-    },
-    {
-      "source": "跑动四帧.png",
-      "output": "characters/player/run_3.png",
-      "category": "player",
-      "native_size": [
-        706,
-        841
-      ],
-      "final_size": [
-        117,
-        140
-      ],
-      "state": "run",
-      "frame": 3,
-      "scale_1/": 6
-    },
-    {
-      "source": "跑动四帧.png（run_0 腿部镜像派生，tools/make_walk_frames.py）",
-      "output": "characters/player/run_4.png",
-      "category": "player",
-      "native_size": [
-        706,
-        841
-      ],
-      "final_size": [
-        117,
-        140
-      ],
-      "state": "run",
-      "frame": 4,
-      "scale_1/": 6
-    },
-    {
-      "source": "跑动四帧.png（run_2 腿部镜像派生，tools/make_walk_frames.py）",
-      "output": "characters/player/run_5.png",
-      "category": "player",
-      "native_size": [
-        713,
-        891
-      ],
-      "final_size": [
-        118,
-        148
-      ],
-      "state": "run",
-      "frame": 5,
-      "scale_1/": 6
-    },
-    {
       "source": "蓄力.jpeg",
       "output": "characters/player/charge.png",
       "category": "player",
@@ -999,6 +903,774 @@
         80
       ],
       "state": "stone_wall"
+    },
+    {
+      "source": "runing/runing_right/01.png",
+      "output": "characters/player/run_r_0.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 0
+    },
+    {
+      "source": "runing/runing_right/02.png",
+      "output": "characters/player/run_r_1.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 1
+    },
+    {
+      "source": "runing/runing_right/03.png",
+      "output": "characters/player/run_r_2.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 2
+    },
+    {
+      "source": "runing/runing_right/04.png",
+      "output": "characters/player/run_r_3.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 3
+    },
+    {
+      "source": "runing/runing_right/05.png",
+      "output": "characters/player/run_r_4.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 4
+    },
+    {
+      "source": "runing/runing_right/06.png",
+      "output": "characters/player/run_r_5.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 5
+    },
+    {
+      "source": "runing/runing_right/07.png",
+      "output": "characters/player/run_r_6.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 6
+    },
+    {
+      "source": "runing/runing_right/08.png",
+      "output": "characters/player/run_r_7.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 7
+    },
+    {
+      "source": "runing/runing_right/09.png",
+      "output": "characters/player/run_r_8.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 8
+    },
+    {
+      "source": "runing/runing_right/10.png",
+      "output": "characters/player/run_r_9.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 9
+    },
+    {
+      "source": "runing/runing_right/11.png",
+      "output": "characters/player/run_r_10.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 10
+    },
+    {
+      "source": "runing/runing_right/12.png",
+      "output": "characters/player/run_r_11.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 11
+    },
+    {
+      "source": "runing/runing_right/13.png",
+      "output": "characters/player/run_r_12.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 12
+    },
+    {
+      "source": "runing/runing_right/14.png",
+      "output": "characters/player/run_r_13.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 13
+    },
+    {
+      "source": "runing/runing_right/15.png",
+      "output": "characters/player/run_r_14.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 14
+    },
+    {
+      "source": "runing/runing_right/16.png",
+      "output": "characters/player/run_r_15.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 15
+    },
+    {
+      "source": "runing/runing_right/17.png",
+      "output": "characters/player/run_r_16.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 16
+    },
+    {
+      "source": "runing/runing_right/18.png",
+      "output": "characters/player/run_r_17.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 17
+    },
+    {
+      "source": "runing/runing_right/19.png",
+      "output": "characters/player/run_r_18.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 18
+    },
+    {
+      "source": "runing/runing_right/20.png",
+      "output": "characters/player/run_r_19.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 19
+    },
+    {
+      "source": "runing/runing_right/21.png",
+      "output": "characters/player/run_r_20.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 20
+    },
+    {
+      "source": "runing/runing_right/22.png",
+      "output": "characters/player/run_r_21.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 21
+    },
+    {
+      "source": "runing/runing_right/23.png",
+      "output": "characters/player/run_r_22.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 22
+    },
+    {
+      "source": "runing/runing_right/24.png",
+      "output": "characters/player/run_r_23.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_r",
+      "facing": "right",
+      "frame": 23
+    },
+    {
+      "source": "runing/runing_left/01.png",
+      "output": "characters/player/run_l_0.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 0
+    },
+    {
+      "source": "runing/runing_left/02.png",
+      "output": "characters/player/run_l_1.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 1
+    },
+    {
+      "source": "runing/runing_left/03.png",
+      "output": "characters/player/run_l_2.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 2
+    },
+    {
+      "source": "runing/runing_left/04.png",
+      "output": "characters/player/run_l_3.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 3
+    },
+    {
+      "source": "runing/runing_left/05.png",
+      "output": "characters/player/run_l_4.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 4
+    },
+    {
+      "source": "runing/runing_left/06.png",
+      "output": "characters/player/run_l_5.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 5
+    },
+    {
+      "source": "runing/runing_left/07.png",
+      "output": "characters/player/run_l_6.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 6
+    },
+    {
+      "source": "runing/runing_left/08.png",
+      "output": "characters/player/run_l_7.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 7
+    },
+    {
+      "source": "runing/runing_left/09.png",
+      "output": "characters/player/run_l_8.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 8
+    },
+    {
+      "source": "runing/runing_left/10.png",
+      "output": "characters/player/run_l_9.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 9
+    },
+    {
+      "source": "runing/runing_left/11.png",
+      "output": "characters/player/run_l_10.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 10
+    },
+    {
+      "source": "runing/runing_left/12.png",
+      "output": "characters/player/run_l_11.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 11
+    },
+    {
+      "source": "runing/runing_left/13.png",
+      "output": "characters/player/run_l_12.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 12
+    },
+    {
+      "source": "runing/runing_left/14.png",
+      "output": "characters/player/run_l_13.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 13
+    },
+    {
+      "source": "runing/runing_left/15.png",
+      "output": "characters/player/run_l_14.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 14
+    },
+    {
+      "source": "runing/runing_left/16.png",
+      "output": "characters/player/run_l_15.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 15
+    },
+    {
+      "source": "runing/runing_left/17.png",
+      "output": "characters/player/run_l_16.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 16
+    },
+    {
+      "source": "runing/runing_left/18.png",
+      "output": "characters/player/run_l_17.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 17
+    },
+    {
+      "source": "runing/runing_left/19.png",
+      "output": "characters/player/run_l_18.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 18
+    },
+    {
+      "source": "runing/runing_left/20.png",
+      "output": "characters/player/run_l_19.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 19
+    },
+    {
+      "source": "runing/runing_left/21.png",
+      "output": "characters/player/run_l_20.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 20
+    },
+    {
+      "source": "runing/runing_left/22.png",
+      "output": "characters/player/run_l_21.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 21
+    },
+    {
+      "source": "runing/runing_left/23.png",
+      "output": "characters/player/run_l_22.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 22
+    },
+    {
+      "source": "runing/runing_left/24.png",
+      "output": "characters/player/run_l_23.png",
+      "category": "player",
+      "native_size": [
+        588,
+        811
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "run_l",
+      "facing": "left",
+      "frame": 23
     }
   ]
 }

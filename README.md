@@ -56,9 +56,9 @@ TRAE_WORK_data_YingGe/
 │  │  ├─ inputs.py              统一输入抽象层
 │  │  ├─ hud.py                 渲染、HUD、节拍可视化、调试/手感面板
 │  │  ├─ config.py              数据加载与全局常量
-│  │  └─ data/                  五张数据表（JSON）
+│  │  └─ data/                  8 张数据表（JSON）
 │  ├─ assets/                   像素素材（角色/敌人/环境/UI）
-│  │  ├─ characters/player/     玩家：run_0..5（含左右腿交替帧）、charge、jump、death
+│  │  ├─ characters/player/     玩家：run_r_0..23 / run_l_0..23（左右跑动各 24 帧）、idle、crouch、charge、jump、death
 │  │  ├─ characters/enemy/      敌人：idle、walk、attack1、attack2、block、defeat_0..2
 │  │  ├─ environment/           天空、云朵、远景层、前景层、ground_tile、level_map
 │  │  ├─ ui/                    胜负结算图

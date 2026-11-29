@@ -12,14 +12,14 @@
 | --- | --- | --- | --- |
 | 场景 | 无场景文件 | 0 | `drumbeat/data/level_segment.json` 描述单赛段世界、地形与敌人 |
 | Prefab / 蓝图 | 无 | 0 | 对象由 `level.py` 的 `Level` / `Enemy` 在运行时构造 |
-| 角色贴图 | `drumbeat-m0/assets/characters/player/` | PNG × 7 | `run_0..3`、`jump`、`charge`、`death` |
+| 角色贴图 | `drumbeat-m0/assets/characters/player/` | PNG × 70 | `run_r_0..23` / `run_l_0..23`（全新跑动，左右各 24 帧）、11.25 待机/下蹲/蹲攻 13 帧、`jump`/`charge`/`death`、早期 `run_0..5`（已弃用保留）、3 张预览图 |
 | 敌人贴图 | `drumbeat-m0/assets/characters/enemy/` | PNG × 8 | `idle`、`walk`、`attack1`、`attack2`、`block`、`defeat_0..2` |
 | 环境贴图 | `drumbeat-m0/assets/environment/` | PNG × 22 | 天空、云朵、远景层、中景、前景层、地面砖；`spike.png`（普通地刺单图，整图上下位移做伸缩）、`bomb_0..4`（炸弹引信/爆炸/烟尘 5 帧）与 `stone_wall`（祠堂石墙） |
 | UI 贴图 | `drumbeat-m0/assets/ui/` | PNG × 3 | `win`、`win_alt`、`lose` |
 | 模型 | 无 | 0 | 2D 像素游戏，不使用模型文件 |
 | 音频 | 无音频文件 | 0 | `synth.py` 运行时程序化合成锣鼓与反馈音 |
 | 动画 | 无动画文件 | 0 | 逐帧 PNG + `frame_data.json` 的 startup/active/recovery 时序 |
-| 资源清单 | `drumbeat-m0/assets/manifest.json` | JSON，31 条 | 素材处理元数据；运行时代码不读取 |
+| 资源清单 | `drumbeat-m0/assets/manifest.json` | JSON，95 条 | 素材处理元数据；含 48 条新跑帧（`state`=`run_r`/`run_l`、`facing`、`frame`）；运行时代码不读取 |
 | 原始素材 | `art-source/picture/` | 19 PNG + 7 JPEG，约 52.7 MB | 品红底原图，仅供离线重新抠图/分帧，不进运行时 |
 | 预览图 | `drumbeat-m0/assets/_preview_*.png` | PNG × 3 | 素材合成预览，不被代码引用 |
 | 文档物料 | `docs/screenshots/`、`docs/汇报/` | PNG、PPTX（约 99.6 MB） | 仅文档展示，不参与游戏运行 |
@@ -94,7 +94,7 @@
 2. 敌人缺 `hurt` / `stun` 帧；`hurt` 目前用叠色闪红代替。[确认]
 3. 障碍物素材已补齐：`art-source/陷阱/普通地刺`（单图，做伸缩）+ `art-source/陷阱/炸弹`（爆炸 5 帧）+ `art-source/路障/石墙.jpeg`，由 `tools/make_trap_frames.py` 生成游戏资源。炸弹抠图用 `cutout_bomb()`：先按通用 cutout 保住黑弹体/火光/烟尘，再从边缘 flood fill 剔除被强光冲白的粉色泛光（避免矩形残影）。HUD 部分面板仍为程序化绘制。[确认]
 4. 无音频素材，四档锣鼓全部由 `synth.py` 合成。[确认]
-5. 11.25 角色帧与陷阱/路障已有入库生成脚本（`tools/make_1125_frames.py`、`tools/make_trap_frames.py`）；`art-source/picture` 的早期素材处理脚本仍未入库（`build_assets.py` 未实现）。[确认]
+5. 素材入库生成脚本齐备：`tools/make_1125_frames.py`（11.25 待机/下蹲/蹲攻）、`tools/make_trap_frames.py`（地刺/炸弹/石墙）、`tools/make_run_frames.py`（全新左右跑动各 24 帧，含玫红渐变底专用抠图与统一锚点）；`art-source/picture` 的早期素材处理脚本仍未入库（`build_assets.py` 未实现）。[确认]
 6. `manifest.json` 未被代码读取，修改它不会影响游戏。[确认]
 7. 版本号 0.1.0 未写入 exe 元数据，发布物无法从文件名区分版本。[确认]
 8. 无 CI，合并/发布前只能依赖本地 `python tools/smoke_test.py` 验收。[确认]

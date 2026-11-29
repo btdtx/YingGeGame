@@ -293,9 +293,9 @@ public class PoseRunner : MonoBehaviour
 
 | 资产 | 位置 | 数量/体积 | Unity 处理方式 |
 |---|---|---|---|
-| 像素素材（角色/敌人/Boss/场景/UI） | `drumbeat-m0/assets/` | 100 个 PNG，约 16 MB：`characters/` 74（Boss 44 / 玩家 22 / 小怪 8）、`environment/` 19、顶层 3、`ui/` 4 | 直接拖入 `Assets/`，用 `SpriteRenderer` + `Animator` 播放逐帧；角色帧约 149–176 px，符合现有 `target_char_height=149`；顶层 3 张是 `_preview_*` 预览图，可不导入 |
+| 像素素材（角色/敌人/Boss/场景/UI） | `drumbeat-m0/assets/` | 149 个 PNG，约 18 MB：`characters/` 122（玩家 70 / Boss 44 / 小怪 8）、`environment/` 20、顶层 3、`ui/` 4 | 直接拖入 `Assets/`，用 `SpriteRenderer` + `Animator` 播放逐帧；玩家帧统一 176×176 画布、角色高约 149 px，符合现有 `target_char_height=149`；跑动为左右各 24 帧独立序列（分别绘制、不翻转），按移动距离推进；顶层 3 张是 `_preview_*` 预览图，可不导入 |
 | 高清原图与图集 | `art-source/` | `11.25`（蹲姿攻击/左右待机逐帧）、`lantern_boss`（Boss 图集）、`picture`、`路障`、`陷阱` | 作为素材源保留，需要更高分辨率帧时重新切片；`路障`/`陷阱` 是地面石墙与地刺的来源 |
-| 数值表 | `drumbeat-m0/drumbeat/data/*.json` | 7 张：`beat_tables` / `frame_data` / `feel_params` / `tempo_layers` / `level_segment` / `boss_lantern` / `levels` | 放进 `Assets/Resources/Data/`，用 `JsonUtility` 或 Newtonsoft.Json 读取；这些是纯数据，与语言无关。另 `drumbeat-m0/assets/manifest.json` 是素材清单，不是玩法数值表 |
+| 数值表 | `drumbeat-m0/drumbeat/data/*.json` | 8 张：`beat_tables` / `frame_data` / `feel_params` / `tempo_layers` / `level_segment` / `boss_lantern` / `levels` / `camera`（镜头死区、阻尼、前瞻、变焦、震动与打击停顿参数） | 放进 `Assets/Resources/Data/`，用 `JsonUtility` 或 Newtonsoft.Json 读取；这些是纯数据，与语言无关。另 `drumbeat-m0/assets/manifest.json` 是素材清单，不是玩法数值表 |
 | 本地记录榜 | `drumbeat-m0/drumbeat/records.py` + `play_records.json` | 单文件，运行时生成 JSON | 复刻关卡选择/成绩榜时参考：日期、开局/结束时间、耗时、通关状态、金银铜排名与个人前三快；Unity 侧改用 `PlayerPrefs` 或持久化路径 |
 | 设计文档与 ADR | `docs/策划案/`、`docs/设计文档/`、`docs/进度与验收/` | 完整 | 改写的规格依据，尤其是 ADR-001 判定约定与判定表 |
 
@@ -330,7 +330,7 @@ public class PoseRunner : MonoBehaviour
 
 ### 6.5 建议的最小迁移顺序
 
-1. 先把 7 张 JSON + 97 个有效 PNG（排除 3 张 `_preview_*`）导入 Unity，跑通"读表 + 逐帧动画播放"
+1. 先把 8 张 JSON + 146 个有效 PNG（排除 3 张 `_preview_*`）导入 Unity，跑通"读表 + 逐帧动画播放"
 2. 复刻 `Judgement` + `AudioClock`，用键盘输入验证判定结果与 Python 版一致（同一组时间戳，grade 完全相同）
 3. 再接阶段 0 的 Sentis 姿态识别，把视觉动作转成虚拟按键注入第 2 步的判定层
 4. 最后补 Boss、关卡、HUD 等剩余内容
@@ -418,7 +418,7 @@ TJ Codely 是 Unity 中国推出的游戏开发 Agent（支持 Unity / 团结引
 | 任务 | 原因 |
 |---|---|
 | 复刻 `judgement.py` / `audio.py` / `tempo.py` 为 C# | 规格已冻结，属确定性翻译 |
-| 导入 97 个有效 PNG + 7 张 JSON，搭建场景与动画 | 工程操作量大、规则明确 |
+| 导入 146 个有效 PNG + 8 张 JSON，搭建场景与动画 | 工程操作量大、规则明确 |
 | 集成官方 BlazePose ONNX，画 33 点骨架 | 官方示例现成，照搬即可 |
 | 编译报错自动修复、Play Mode 截图 | Codely 的反馈闭环优势 |
 | 跑「同一组时间戳，Python 与 Unity grade 一致」对比测试 | 自动化验证，避免人工疏漏 |

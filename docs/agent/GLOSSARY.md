@@ -55,6 +55,7 @@
 | 合拍连段 / `streak` | 连续 perfect/good 次数；off 清零 | `judgement.py:79-83` |
 | 鼓劲 / `DrumEnergy` | 疾行、命中、弹反积累的能量槽，满 100 | `energy.py`、`feel_params.json` |
 | 满堂彩 / finisher | 鼓劲满即可释放的范围终结技 | `energy.can_finish`、`combat.release_finisher` |
+| 跑动帧循环 / `RUN_FRAME_COUNT` | 左右各 24 帧（2 个 12 帧循环），素材自带朝向不翻转，按移动距离 0.30 单位/帧推进 | `assets.py:PLAYER_FILES`、`hud.py:_player_state`、`feel_params.json:run_frame_dist` |
 
 ## 四、类与模块
 

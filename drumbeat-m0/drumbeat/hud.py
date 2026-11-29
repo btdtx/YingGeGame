@@ -80,9 +80,11 @@ FOREGROUND_LAYER = ("fore", 1.35, 0.20, "top", 0.02, 760, 0.0)
 # 雾色（大气透视）：接近天空底端颜色，远景层叠此色可降低对比度、提亮、偏冷。
 FOG_COLOR = (205, 212, 232)
 
-# 跑动帧播放顺序：run_4/run_5 是 run_0/run_2 腿部镜像得到的对侧腿触地帧，
-# 8 拍实现「右触地 → 过渡 → 左触地 → 过渡」的左右腿交替，每步约 0.9 单位
-RUN_CYCLE = (0, 1, 4, 1, 2, 3, 5, 3)
+# 全新跑动素材（art-source/runing）：左右各 24 帧 = 2 个 12 帧循环，分别绘制、
+# 自带朝向，逐帧顺序播放即可，不再需要旧 6 帧的 8 拍镜像重排。
+# 帧推进由「移动距离」驱动（feel_params.assist.run_frame_dist 单位/帧），
+# 8 单位/秒下约 26.7fps，一个 12 帧子循环约 0.45s，与旧循环节奏一致。
+RUN_FRAME_COUNT = 24
 
 
 def load_font(size: int) -> pygame.font.Font:
@@ -781,15 +783,20 @@ class Renderer:
         if not player.on_ground:
             return "air", 0
         if player.sliding:
-            return "run", 0
+            return ("run_l" if player.facing < 0 else "run"), 0
         if getattr(player, "crouching", False):
             return ("crouch_l" if player.facing < 0 else "crouch"), 0
         self._anim_dist += abs(player.x - self._last_px)
         self._last_px = player.x
         if abs(player.vx) > 0.4:
-            # 8 拍循环：右触地 → 过渡 → 左触地 → 过渡 →（第二组触地姿）→ 过渡，
-            # run_4/run_5 为腿部镜像得到的对侧腿帧，实现左右腿交替
-            return "run", RUN_CYCLE[int(self._anim_dist / 0.45) % len(RUN_CYCLE)]
+            # 全新 24 帧顺序循环：按「移动距离」推进（脚步与位移绑定、不滑步），
+            # 左右素材自带朝向，直接按 facing 选帧集、不做二次翻转。
+            # 距离按一个完整循环取模，避免长时间奔跑后浮点累积漂移；
+            # 用 round 而非截断，消除 0.3/0.3=0.9999 造成的重复帧/跳帧。
+            dist = float(DATA.assist.get("run_frame_dist", 0.30))
+            self._anim_dist %= dist * RUN_FRAME_COUNT
+            frame = int(round(self._anim_dist / dist)) % RUN_FRAME_COUNT
+            return ("run_l" if player.facing < 0 else "run"), frame
         # 静止待机：按朝向取左右素材，4 帧循环（每帧 0.16s）
         self._idle_t += max(0.0, dt)
         frame = int(self._idle_t / 0.16) % 4
@@ -801,7 +808,8 @@ class Renderer:
         total = max(1e-6, float(m["dash_duration_ms"]) / 1000.0)
         prog = 1.0 - max(0.0, player.dash_t) / total     # 0→1
         f = 1 if player.facing > 0 else -1
-        spr = self.assets.player("run", 0)
+        # 新跑帧自带左右朝向，按 facing 直接取帧集，残影不再二次翻转
+        spr = self.assets.player("run_l" if player.facing < 0 else "run", 0)
         if spr is None:
             w = int(player.WIDTH * self.cam.ppu)
             h = int(player.STAND_H * self.cam.ppu)
@@ -814,8 +822,6 @@ class Renderer:
             if spr is not None:
                 img = self.assets.tinted(spr, (60, 150, 190))
                 img = self.assets.scaled(img, spr.get_width(), spr.get_height())
-                if f < 0:
-                    img = self.assets.flipped(img)
                 img = img.copy()
                 img.set_alpha(alpha)
                 rect = img.get_rect(midbottom=(tx, y))

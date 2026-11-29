@@ -156,7 +156,7 @@
 - 键映射：`PLAYER_FILES`（assets.py:17）、`ENEMY_FILES`（L23）、`ENV_FILES`（L31）、`UI_FILES`（L46）硬编码文件名；`manifest.json` 未被任何代码读取，仅是素材说明。[确认]
 - 回退：文件缺失或加载异常时 `_raw[rel]=None` 且 `missing += 1`，由 `hud.py` 走程序化绘制；`assets.py` 本身不抛异常。[确认/推测：hud 回退细节未读]
 - 数据流：`Assets.__init__` 预加载全部素材 → HUD 按 `player/enemy/env/ui` 查询 Surface；`far*` 层保留整幅画布的分支已实现；其余层裁剪后缩放 → `scaled/flipped/tinted` 缓存后 blit。[确认]
-- 扩展点：新增素材需加文件到对应目录并改 `assets.py` 映射表（当前玩家仅有 run/jump/charge/death）；`far`（远景层_1）已启用且锁定焦距，`远景层_2..4` 因场景气质冲突未启用，`cloud2` / `fore_2..4` 仍未使用；新增加载格式需改 `_load`。[确认]
+- 扩展点：新增素材需加文件到对应目录并改 `assets.py` 映射表；玩家现有 `run`/`run_l`（左右各 24 帧、自带朝向，按移动距离 0.30 单位/帧推进循环）、11.25 的 `idle`/`crouch`/`crouch_atk`，以及 `jump`/`charge`/`death`；`far`（远景层_1）已启用且锁定焦距，`远景层_2..4` 因场景气质冲突未启用，`cloud2` / `fore_2..4` 仍未使用；新增加载格式需改 `_load`。[确认]
 - 状态：[确认] 直接加载 + 缺图回退；远景层 `far` 已启用（带雾、锁定焦距）；`hud.py` 回退绘制细节 [未知]（U-06）
 
 ### 配置表/数据表
