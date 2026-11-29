@@ -4,6 +4,7 @@ drumbeat-m0/dist/
 drumbeat-m0/preview_out/
 drumbeat-m0/trap_preview_out/
 drumbeat-m0/camera_preview_out/
+drumbeat-m0/parallax_exp_out/
 **/__pycache__/
 *.pyc
 *.pyo

@@ -36,8 +36,8 @@
 - 回退：`PARALLAX_LAYERS` 已恢复 `cloud1 + mid`；回退后 `t000/t002/t004/t006` 与 `t4_2_before` 基线 SHA256 完全一致。[确认]
 - 技术保留：`_prep_layer` 对 `far*` 保留整幅画布、不做 `get_bounding_rect` 裁剪的分支保留，等待另案复用。[确认]
 - 现有素材限制：保留中景时，far 层内容位于中景不透明区域，几乎不可见；把 far 层抬到天空区域又会出现浮空硬边。[确认]
-- 可选另案：A. 重做一套与祠堂风格一致、内容只占天空/屋顶后方的远景素材；B. 保留中景，暂不启用现有远景，等新素材；C. 降低中景透明度或高度（改动大，需美术与玩法共同确认）。
-- 待确认：选择哪条路线。
+- **已解决（另案 A 的落地）**：选 `远景层_1`（青绿山峦，与祠堂风格一致）作 `far`，用 `top` 锚点 0.06 定位到屋顶上方天空带，scale 0.55、雾 0.45，底部被云层自然遮住无浮空硬边；`远景层_3`（海滩）仍不启用。`_prep_layer` 裁剪分支复用，`far*` 保留整幅画布。视觉验收通过（`docs/screenshots/parallax_experiment2.png`）。
+- 性能约束：远景带雾大图随 Boss 变焦缩放会在跨档时重烘焙，实测 30ms+ 卡顿；元组第 8 位 `lock_zoom=True` 锁定焦距后只做视差滚动，稳态帧时降到 10ms 级。
 
 ### U-12 玩家动作帧数与现有数据/播放逻辑的冲突
 
@@ -55,7 +55,7 @@
 | U-03 | 5 张 JSON 均已读；`tempo_layers.json` 的 `min_speed/max_speed` 与 `crossfade_ms` 未被 `tempo.py` 使用，换板阈值硬编码 4.0/8.0。[确认] |
 | U-04 | `assist_enabled` / `mobile` 只存在于 `judgement.py:36-37`，全仓无赋值入口，当前恒为 `False`；属未启用的预留分支，不是缺陷。[确认] |
 | U-06 | `hud._player_state` 确认：攻击一律用 `charge.png`、站立复用 `run_0`、滑行用 `run_0` + 0.55 纵向缩放；敌人 `stun` 用 `block`、死亡用 `defeat_0..2`；没有逐招式帧动画。[确认] |
-| U-07 | T4-2 后 `PARALLAX_LAYERS` 启用 `far_4..far_1` + `cloud1`，不再使用镜像中景 `mid`；`FOREGROUND_LAYER` 仍仅 `fore`；`cloud2`、`fore_2..4` 仍未使用；`win/win_alt/lose` 未被 HUD 使用；`pixels_per_unit`、`break_wall`、`frame_data.parry` 未被逻辑/表现层消费。[确认] |
+| U-07 | `PARALLAX_LAYERS` 当前为 `far`（远景层_1，锁定焦距、带雾）+ `cloud1` + `mid`；`FOREGROUND_LAYER` 仅 `fore`；`cloud2`、`fore_2..4`、`far2..4` 仍未使用；`win/win_alt/lose` 未被 HUD 使用；`pixels_per_unit`、`break_wall`、`frame_data.parry` 未被逻辑/表现层消费。[确认] |
 | U-08 | U-01 为批次 1–4 历史结论：第一关最终首领「灯笼魇」现已实现（`boss.py`/`fireball.py`/`boss_lantern.json`/36 帧素材），含三阶段、破灯、火球反弹、落地销毁、擦弹/受击鼓劲与两层暗化，详见 `BOSS_SYSTEM.md`。剩余未知：Boss 结算未用 `win/lose.png`、无独立 Boss 音乐、无破灯教学关。[确认/部分待办] |
 
 ## 三、风险清单

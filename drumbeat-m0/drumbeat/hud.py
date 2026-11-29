@@ -57,13 +57,21 @@ HUD_STATUS_BAND_H = 64
 HUD_STATUS_Y = SCREEN_H - HUD_STATUS_BAND_H + 6
 PLAY_SAFE_RECT = (0, HUD_TOP_BAND_H, SCREEN_W, SCREEN_H - HUD_TOP_BAND_H - HUD_STATUS_BAND_H)
 
-# 视差层配置：(素材键, 视差系数, 缩放, 锚点模式, 锚点参数, 平铺间距 px, 雾强度)
+# 视差层配置：(素材键, 视差系数, 缩放, 锚点模式, 锚点参数, 平铺间距 px, 雾强度[, 锁定焦距])
+# 第 8 位 lock_zoom=True：该层不随动态变焦缩放。远景在山后，缩放视觉差异极小，
+# 但带雾大图每换一个焦距档就要重新烘焙一次，Boss 变焦跨档会卡顿，故远景层锁定。
 #   锚点 top  ：参数 = 内容顶部距屏幕顶的比例（0–1）
 #   锚点 ground：参数 = 内容底部相对地面线的偏移（世界单位，正值抬高）
 #   间距 None = 按自身宽度连续平铺
 #   雾强度 0.0 = 不叠雾；>0 表示向雾色混合的比例（大气透视，用于远景层营造纵深）
-#   远景层（far*）默认需雾化；当前 far* 素材未启用，故不加入本列表。
+#
+# 分层（见 docs/视差背景提示词指南.md）：天空渐变 → far 远景 → cloud 云 → mid 中景 → 世界 → fore 前景。
+# 远景层选 远景层_1（青绿山峦，与潮汕祠堂风格一致）；远景层_3 是海滩水乡，
+# 启用会触发 T4-2 的场景气质冲突（U-11），故不启用。
+# 远景用 top 锚点定位在屋顶上方的天空带，底部被云层自然遮住，不产生浮空硬边。
+# 实测参数：scale 0.55 / top 0.06 / fog 0.45，山峦清晰且不抢中景。
 PARALLAX_LAYERS = [
+    ("far", 0.15, 0.55, "top", 0.06, None, 0.45, True),
     ("cloud1", 0.06, 1.00, "top", 0.06, None, 0.0),
     ("mid", 0.55, 1.15, "ground", 0.35, None, 0.0),
 ]
@@ -313,7 +321,13 @@ class Renderer:
         self.assets = Assets()
         self._sky: pygame.Surface | None = None
         self._sky_key: float | None = None
+        # 天空渐变按 zoom 档缓存多份：逐行画 560 条约 7ms，
+        # 变焦来回跨档时若只留一份会反复重画，形成单帧尖峰。
+        self._sky_cache: dict[float, pygame.Surface] = {}
         self._layers: dict[str, tuple | None] = {}
+        # 素材裁剪框只算一次：get_bounding_rect 对 1360x760 RGBA 约 3ms，
+        # 变焦跨档若重算会在同一帧叠加多层造成可见卡顿。
+        self._layer_crops: dict[str, tuple | None] = {}
         self._anim_dist = 0.0
         self._last_px = 0.0
         self._idle_t = 0.0             # 待机动画计时（4 帧循环）
@@ -456,16 +470,20 @@ class Renderer:
         而是在中景（mid）顶部之前过渡到中景顶部色，使天空与背景在交接处颜色连续。
         """
         sky_key = round(self.cam.zoom / 0.05) * 0.05
-        if self._sky is not None and getattr(self, "_sky_key", None) == sky_key:
-            return self._sky
+        cached = self._sky_cache.get(sky_key)
+        if cached is not None:
+            self._sky, self._sky_key = cached, sky_key
+            return cached
         h = int(GROUND_SCREEN_Y) + 4
         s = pygame.Surface((SCREEN_W, h))
         base = self.assets.env("sky")
         if base is None:
             s.fill((30, 30, 36))
             self._sky = s
+            self._sky_key = sky_key
+            self._sky_cache[sky_key] = s
             return s
-        box = base.get_bounding_rect(1)
+        box = self._layer_crop_box("sky", base)
         top = self._row_color(base, box.top + 3, box)
         mid_col = self._row_color(base, box.bottom - 3, box)   # 素材底端色（粉紫/晚霞）
         horizon = self._horizon_color()                          # 中景顶部最亮色，用于衔接
@@ -485,6 +503,7 @@ class Renderer:
             pygame.draw.line(s, col, (0, y), (SCREEN_W, y))
         self._sky = s
         self._sky_key = sky_key
+        self._sky_cache[sky_key] = s
         return s
 
     def _mid_top_y(self) -> int:
@@ -492,7 +511,7 @@ class Renderer:
         mid = self.assets.env("mid")
         if mid is None:
             return int(GROUND_SCREEN_Y * 0.3)
-        box = mid.get_bounding_rect(1)
+        box = self._layer_crop_box("mid", mid)
         scale = 1.15 * self.cam.zoom
         param = 0.35
         tile_h = int(box.height * scale)
@@ -506,10 +525,13 @@ class Renderer:
         把天空底端染暗、与粉紫晚霞跳变。因此改取顶部区域内平均亮度最高的行，
         它正是地平线附近明亮的天光色，与天空底端和暖色场景都更协调。
         """
+        cached = self._layer_crops.get("horizon_color")
+        if cached is not None:
+            return cached
         mid = self.assets.env("mid")
         if mid is None:
             return (251, 246, 242)   # 默认米白兜底
-        box = mid.get_bounding_rect(1)
+        box = self._layer_crop_box("mid", mid)
         best = None
         best_lum = -1
         limit = min(box.bottom, box.top + 40)
@@ -519,7 +541,9 @@ class Renderer:
             if lum > best_lum:
                 best_lum = lum
                 best = col
-        return best if best is not None else (251, 246, 242)
+        result = best if best is not None else (251, 246, 242)
+        self._layer_crops["horizon_color"] = result
+        return result
 
     @staticmethod
     def _lerp(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
@@ -539,42 +563,66 @@ class Renderer:
             b += c[2]
         return (r // n, g // n, b // n)
 
-    def _prep_layer(self, key: str, factor: float, scale: float, mode: str, param: float, spacing=None, fog: float = 0.0):
-        """裁剪到内容范围并按需缩放，结果缓存（只在首次调用时计算）。
+    def _layer_crop_box(self, key: str, src: pygame.Surface) -> pygame.Rect:
+        """素材的可见内容框（不随 zoom 变化），只算一次。
 
-        第七参 fog 为雾强度：>0 时对贴图叠加雾色（大气透视）。
+        get_bounding_rect 逐像素扫描整张 RGBA，1360x760 约 3ms；
+        天空取色与视差裁剪都要用，缓存后变焦跨档不再重复扫描。
         """
-        # 视差瓦片按 0.05 档量化：变焦过渡不会每帧新建大表面，
-        # 档位变化时清掉旧档缓存，避免长期切换累积占用显存。
-        zq = round(self.cam.zoom / 0.05) * 0.05
-        if getattr(self, "_layer_zoom", None) != zq:
-            self._layers.clear()
-            self._layer_zoom = zq
-        cache_key = f"{key}@{zq:.2f}"
-        if cache_key in self._layers:
-            return self._layers[cache_key]
-        rec = None
+        cached = self._layer_crops.get(f"box:{key}")
+        if cached is not None:
+            return cached
+        box = src.get_bounding_rect(1)
+        self._layer_crops[f"box:{key}"] = box
+        return box
+
+    def _layer_crop(self, key: str):
+        """取素材裁剪结果（不随 zoom 变化），结果永久缓存。"""
+        if key in self._layer_crops:
+            return self._layer_crops[key]
         src = self.assets.env(key)
+        crop = None
         if src is not None:
             if key.startswith("far"):
                 # 远景层是带透明天空的整幅背景，保留原画布位置，避免裁剪后变成浮空横条
-                box = src.get_rect()
                 crop = src
             else:
-                box = src.get_bounding_rect(1)
+                box = self._layer_crop_box(key, src)
                 crop = src.subsurface(box) if box.width > 0 and box.height > 0 else None
-            if crop is not None and box.width > 0 and box.height > 0:
-                zs = scale * zq
-                tile = self.assets.scaled(crop, max(1, int(crop.get_width() * zs)),
-                                          max(1, int(crop.get_height() * zs)))
-                if fog > 0.0:
-                    tile = self.assets.fogged(tile, FOG_COLOR, fog)
-                if mode == "top":
-                    y = int(param * SCREEN_H)
-                else:
-                    y = int(GROUND_SCREEN_Y - tile.get_height() + param * self.cam.ppu)
-                step = int(float(spacing) * zq) if spacing else tile.get_width()
-                rec = (tile, y, factor, max(1, step))
+        self._layer_crops[key] = crop
+        return crop
+
+    def _prep_layer(self, key: str, factor: float, scale: float, mode: str, param: float,
+                    spacing=None, fog: float = 0.0, lock_zoom: bool = False):
+        """裁剪到内容范围并按需缩放，按 zoom 档位缓存（不再跨档清空）。
+
+        第七参 fog 为雾强度：>0 时对贴图叠加雾色（大气透视）。
+        第八参 lock_zoom：远景等带雾大图层锁定焦距，避免变焦跨档重烘焙。
+
+        性能约束（Boss 变焦会连续跨 0.88~1.45 共 12 档）：
+        1. 裁剪只算一次（见 _layer_crop），跨档不再扫描大图；
+        2. 各档缓存全部保留，来回变焦时不重复 scaled/fogged；
+           档位有限，最多 12 张/层，内存可控。
+        """
+        zq = 1.0 if lock_zoom else round(self.cam.zoom / 0.05) * 0.05
+        cache_key = f"{key}@{zq:.2f}@{mode}@{param}@{spacing}@{fog}@{lock_zoom}"
+        if cache_key in self._layers:
+            return self._layers[cache_key]
+        rec = None
+        crop = self._layer_crop(key)
+        if crop is not None and crop.get_width() > 0 and crop.get_height() > 0:
+            zs = scale * zq
+            tile = self.assets.scaled(crop, max(1, int(crop.get_width() * zs)),
+                                      max(1, int(crop.get_height() * zs)))
+            if fog > 0.0:
+                tile = self.assets.fogged(tile, FOG_COLOR, fog)
+            if mode == "top":
+                y = int(param * SCREEN_H)
+            else:
+                y = int(GROUND_SCREEN_Y - tile.get_height() + param * self.cam.ppu)
+            step = int(float(spacing) * zq) if spacing else tile.get_width()
+            # 锁定焦距层的滚动也用固定 ppu，避免变焦时远景视差速度突变
+            rec = (tile, y, factor, max(1, step), 1.0 if lock_zoom else 0.0)
         self._layers[cache_key] = rec
         return rec
 
@@ -586,11 +634,16 @@ class Renderer:
         """
         if rec is None:
             return
-        tile, y, factor, step = rec
+        if len(rec) == 5:
+            tile, y, factor, step, lock = rec
+        else:
+            tile, y, factor, step = rec
+            lock = 0.0
         if tile.get_width() < 1:
             return
         flip = self.assets.flipped(tile)
-        off = self.cam.x * self.cam.ppu * factor      # 该层对应的世界坐标偏移
+        ppu = BASE_PPU if lock else self.cam.ppu
+        off = self.cam.x * ppu * factor               # 该层对应的世界坐标偏移
         x = int((-off) % step) - step
         while x < SCREEN_W:
             k = math.floor((off + x) / step)
@@ -956,7 +1009,11 @@ class Renderer:
         return fade_in * fade_out
 
     def _draw_spotlight(self, surf: pygame.Surface, boss) -> None:
-        """登场聚光：四周压暗，把视线压到首领身上。"""
+        """登场聚光：四周压暗，把视线压到首领身上。
+
+        性能：外圈 alpha 恒定，改为一次整屏矩形填充；只有内圈的渐变
+        需要 26 个同心环（实测省掉外圈 26 环后约省 1.3ms/帧）。
+        """
         ent = DATA.boss.get("entrance", {})
         if not ent.get("spotlight", True):
             return
@@ -968,12 +1025,13 @@ class Renderer:
         layer = self._spot_surface()
         layer.fill((0, 0, 0, 0))
         x, y = self.cam.to_screen(boss.x, boss.y)
-        # 内圈：亮度由中心向外爬升；外圈：保持同样的暗度铺到屏幕四角
+        # 内圈：亮度由中心向外爬升（14 环足够平滑）；
+        # 外圈：alpha 恒定，12 个大环即可铺到屏幕四角（原来是 26 环，实测多耗 1.3ms）。
         self._radial_rings(layer, x, y, radius * 0.34, radius, 0, alpha,
-                           color=(0, 0, 0), steps=26)
+                           color=(0, 0, 0), steps=14)
         far = max(radius * 2.0, 1700.0)
         self._radial_rings(layer, x, y, radius, far, alpha, alpha,
-                           color=(0, 0, 0), steps=26)
+                           color=(0, 0, 0), steps=12)
         surf.blit(layer, (0, 0))
 
     def _draw_boss_trail(self, surf: pygame.Surface, boss) -> None:

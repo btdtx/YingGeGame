@@ -170,6 +170,38 @@ def main() -> None:
     check("rate<1 变速变低", len(slow) > len(src), f"{len(src)}→{len(slow)}")
     check("rate=1 原样返回", AudioEngine._resample(src, 1.0) is src)
 
+    print("【8. 变焦性能缓存】")
+    import time
+    g = Game()
+    g.audio = NullAudioEngine()
+    g.state = "playing"
+    g.player.x, g.player.facing = 30.0, 1
+    g.renderer.cam.x = 30.0
+    g.level.engage_boss()
+    boss2 = g.level.boss
+    boss2.x = 32.0
+    boss2.dead = False
+    boss2.entrance_state = "running"
+    boss2.entrance_t = 0.1
+    # 预热：跨越 1.0 -> 1.3 各焦距档
+    for _ in range(90):
+        g._render(0.0, 1.0 / 60.0)
+    check("天空渐变按档缓存", len(g.renderer._sky_cache) >= 2,
+          f"档数={len(g.renderer._sky_cache)}")
+    check("视差裁剪框已缓存", "box:cloud1" in g.renderer._layer_crops
+          or "box:mid" in g.renderer._layer_crops)
+    # 稳态帧回归护栏：登场演出最重（聚光+逐段点亮+变焦），
+    # 连续无间隔渲染 + CI 环境噪声下 p95 约 20ms；阈值 25ms 用于拦住
+    # 「缓存失效导致 30ms+ 卡顿」的回归，不作为帧率承诺。
+    samples = []
+    for _ in range(40):
+        t0 = time.perf_counter()
+        g._render(0.0, 1.0 / 60.0)
+        samples.append((time.perf_counter() - t0) * 1000.0)
+    samples.sort()
+    p95 = samples[int(len(samples) * 0.95) - 1]
+    check("登场稳态帧预算 p95<25ms", p95 < 25.0, f"p95={p95:.2f}ms")
+
     print(f"\nRESULT: {'ALL PASS' if FAILED == 0 else str(FAILED) + ' FAIL'}")
     return 1 if FAILED else 0
 

@@ -53,7 +53,7 @@
 - `Assets.__init__`（assets.py:50）在启动时一次性 `_preload()` 全部角色/敌人/环境/UI 贴图，存入内存字典；按逻辑键查询。[确认]
 - 路径由 `asset_dir()`（config.py:24）决定：开发时 `drumbeat-m0/assets`，PyInstaller 打包后 `_MEIPASS/assets`。[确认]
 - 缺图回退：文件不存在或 `pygame.image.load` 失败时记录 `None` 并累加 `missing`，不抛异常；由 `hud.py` 改用程序化绘制（具体回退分支未读，标 [推测]）。[确认/推测]
-- 远景层（`far_1..4`）在 `_prep_layer` 中保留整幅画布的分支已实现（hud.py:142-145），但当前 `PARALLAX_LAYERS` 未启用远景层；T4-2 视觉验收未通过，保留中景。[确认]
+- 远景层在 `_prep_layer` 中保留整幅画布的分支已实现；当前 `PARALLAX_LAYERS` 启用 `far`（`远景层_1` 青绿山峦，top 锚点 0.06、雾 0.45、锁定焦距）。`远景层_3` 海滩风格因 T4-2 场景气质冲突未启用。[确认]
 - `manifest.json` 与 `_preview_*.png` 不参与运行时加载。[确认]
 
 ## 四、构建与打包
@@ -79,7 +79,7 @@
 | --- | --- | --- |
 | `drumbeat-m0/assets/characters/player/*.png` | PNG × 7 | `assets.py:17` `PLAYER_FILES` → `Assets.player()` → HUD |
 | `drumbeat-m0/assets/characters/enemy/*.png` | PNG × 8 | `assets.py:23` `ENEMY_FILES` → `Assets.enemy()` → HUD |
-| `drumbeat-m0/assets/environment/*.png` | PNG × 19 | `assets.py` `ENV_FILES` → `Assets.env()` → HUD 视差层；`TRAP_FILES` → `Assets.trap()` → `_draw_spikes` / `_draw_obstacle`。`远景层_1..4` 当前未启用（见 U-11） |
+| `drumbeat-m0/assets/environment/*.png` | PNG × 19 | `assets.py` `ENV_FILES` → `Assets.env()` → HUD 视差层；`TRAP_FILES` → `Assets.trap()` → `_draw_spikes` / `_draw_obstacle`。`远景层_1` 已启用为 `far`，`远景层_2..4` 未启用（见 U-11） |
 | `drumbeat-m0/assets/ui/*.png` | PNG × 3 | `assets.py:46` `UI_FILES`；结算界面尚未接入（见《项目进度》） |
 | `drumbeat-m0/assets/_preview_*.png` | PNG × 3 | 无代码引用，素材预览图 |
 | `drumbeat-m0/assets/manifest.json` | JSON，约 12 KB | 无代码引用，素材元数据 |
