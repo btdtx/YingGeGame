@@ -260,6 +260,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - 详细设计文档：`docs/设计文档/project-drumbeat-detailed-design-document.json`
 - 合拍判定与节拍表：`docs/设计文档/project-drumbeat-beat-judgement-tables.json`
 - 判定锚点与 BPM 决策记录：`docs/设计文档/project-drumbeat-decision-ADR-001.json`
+- 复杂地图与道具装备系统方案：`docs/设计文档/地图与装备系统设计方案.md`
+- 视差背景提示词指南：`docs/视差背景提示词指南.md`
 - M0 任务清单：`docs/进度与验收/project-drumbeat-m0-prototype-tasklist.json`
 - M0 开发状态与验证结果：`docs/进度与验收/project-drumbeat-m0-build-status.json`
 - 美术素材需求清单：`docs/进度与验收/project-drumbeat-art-asset-manifest.json`
