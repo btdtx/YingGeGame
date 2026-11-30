@@ -1671,6 +1671,966 @@
       "state": "run_l",
       "facing": "left",
       "frame": 23
+    },
+    {
+      "source": "hit/hitting_left/01.png",
+      "output": "characters/player/atk_00.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 0
+    },
+    {
+      "source": "hit/hitting_left/02.png",
+      "output": "characters/player/atk_01.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 1
+    },
+    {
+      "source": "hit/hitting_left/03.png",
+      "output": "characters/player/atk_02.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 2
+    },
+    {
+      "source": "hit/hitting_left/04.png",
+      "output": "characters/player/atk_03.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 3
+    },
+    {
+      "source": "hit/hitting_left/05.png",
+      "output": "characters/player/atk_04.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 4
+    },
+    {
+      "source": "hit/hitting_left/06.png",
+      "output": "characters/player/atk_05.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 5
+    },
+    {
+      "source": "hit/hitting_left/07.png",
+      "output": "characters/player/atk_06.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 6
+    },
+    {
+      "source": "hit/hitting_left/08.png",
+      "output": "characters/player/atk_07.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 7
+    },
+    {
+      "source": "hit/hitting_left/09.png",
+      "output": "characters/player/atk_08.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 8
+    },
+    {
+      "source": "hit/hitting_left/10.png",
+      "output": "characters/player/atk_09.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 9
+    },
+    {
+      "source": "hit/hitting_left/11.png",
+      "output": "characters/player/atk_10.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 10
+    },
+    {
+      "source": "hit/hitting_left/12.png",
+      "output": "characters/player/atk_11.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 11
+    },
+    {
+      "source": "hit/hitting_left/13.png",
+      "output": "characters/player/atk_12.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 12
+    },
+    {
+      "source": "hit/hitting_left/14.png",
+      "output": "characters/player/atk_13.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 13
+    },
+    {
+      "source": "hit/hitting_left/15.png",
+      "output": "characters/player/atk_14.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 14
+    },
+    {
+      "source": "hit/hitting_left/16.png",
+      "output": "characters/player/atk_15.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 15
+    },
+    {
+      "source": "hit/hitting_left/17.png",
+      "output": "characters/player/atk_16.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 16
+    },
+    {
+      "source": "hit/hitting_left/18.png",
+      "output": "characters/player/atk_17.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 17
+    },
+    {
+      "source": "hit/hitting_left/19.png",
+      "output": "characters/player/atk_18.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 18
+    },
+    {
+      "source": "hit/hitting_left/20.png",
+      "output": "characters/player/atk_19.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 19
+    },
+    {
+      "source": "hit/hitting_left/21.png",
+      "output": "characters/player/atk_20.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 20
+    },
+    {
+      "source": "hit/hitting_left/22.png",
+      "output": "characters/player/atk_21.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 21
+    },
+    {
+      "source": "hit/hitting_left/23.png",
+      "output": "characters/player/atk_22.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 22
+    },
+    {
+      "source": "hit/hitting_left/24.png",
+      "output": "characters/player/atk_23.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 23
+    },
+    {
+      "source": "hit/hitting_left/25.png",
+      "output": "characters/player/atk_24.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 24
+    },
+    {
+      "source": "hit/hitting_left/26.png",
+      "output": "characters/player/atk_25.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 25
+    },
+    {
+      "source": "hit/hitting_left/27.png",
+      "output": "characters/player/atk_26.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 26
+    },
+    {
+      "source": "hit/hitting_left/28.png",
+      "output": "characters/player/atk_27.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 27
+    },
+    {
+      "source": "hit/hitting_left/29.png",
+      "output": "characters/player/atk_28.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 28
+    },
+    {
+      "source": "hit/hitting_left/30.png",
+      "output": "characters/player/atk_29.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 29
+    },
+    {
+      "source": "hit/hitting_left/31.png",
+      "output": "characters/player/atk_30.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 30
+    },
+    {
+      "source": "hit/hitting_left/32.png",
+      "output": "characters/player/atk_31.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 31
+    },
+    {
+      "source": "hit/hitting_left/33.png",
+      "output": "characters/player/atk_32.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 32
+    },
+    {
+      "source": "hit/hitting_left/34.png",
+      "output": "characters/player/atk_33.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 33
+    },
+    {
+      "source": "hit/hitting_left/35.png",
+      "output": "characters/player/atk_34.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 34
+    },
+    {
+      "source": "hit/hitting_left/36.png",
+      "output": "characters/player/atk_35.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 35
+    },
+    {
+      "source": "hit/hitting_left/37.png",
+      "output": "characters/player/atk_36.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 36
+    },
+    {
+      "source": "hit/hitting_left/38.png",
+      "output": "characters/player/atk_37.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 37
+    },
+    {
+      "source": "hit/hitting_left/39.png",
+      "output": "characters/player/atk_38.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 38
+    },
+    {
+      "source": "hit/hitting_left/40.png",
+      "output": "characters/player/atk_39.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 39
+    },
+    {
+      "source": "hit/hitting_left/41.png",
+      "output": "characters/player/atk_40.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 40
+    },
+    {
+      "source": "hit/hitting_left/42.png",
+      "output": "characters/player/atk_41.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 41
+    },
+    {
+      "source": "hit/hitting_left/43.png",
+      "output": "characters/player/atk_42.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 42
+    },
+    {
+      "source": "hit/hitting_left/44.png",
+      "output": "characters/player/atk_43.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 43
+    },
+    {
+      "source": "hit/hitting_left/45.png",
+      "output": "characters/player/atk_44.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 44
+    },
+    {
+      "source": "hit/hitting_left/46.png",
+      "output": "characters/player/atk_45.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 45
+    },
+    {
+      "source": "hit/hitting_left/47.png",
+      "output": "characters/player/atk_46.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 46
+    },
+    {
+      "source": "hit/hitting_left/48.png",
+      "output": "characters/player/atk_47.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 47
+    },
+    {
+      "source": "hit/hitting_left/49.png",
+      "output": "characters/player/atk_48.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 48
+    },
+    {
+      "source": "hit/hitting_left/50.png",
+      "output": "characters/player/atk_49.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 49
+    },
+    {
+      "source": "hit/hitting_left/51.png",
+      "output": "characters/player/atk_50.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 50
+    },
+    {
+      "source": "hit/hitting_left/52.png",
+      "output": "characters/player/atk_51.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 51
+    },
+    {
+      "source": "hit/hitting_left/53.png",
+      "output": "characters/player/atk_52.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 52
+    },
+    {
+      "source": "hit/hitting_left/54.png",
+      "output": "characters/player/atk_53.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 53
+    },
+    {
+      "source": "hit/hitting_left/55.png",
+      "output": "characters/player/atk_54.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 54
+    },
+    {
+      "source": "hit/hitting_left/56.png",
+      "output": "characters/player/atk_55.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 55
+    },
+    {
+      "source": "hit/hitting_left/57.png",
+      "output": "characters/player/atk_56.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 56
+    },
+    {
+      "source": "hit/hitting_left/58.png",
+      "output": "characters/player/atk_57.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 57
+    },
+    {
+      "source": "hit/hitting_left/59.png",
+      "output": "characters/player/atk_58.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 58
+    },
+    {
+      "source": "hit/hitting_left/60.png",
+      "output": "characters/player/atk_59.png",
+      "category": "player",
+      "native_size": [
+        716,
+        832
+      ],
+      "final_size": [
+        176,
+        176
+      ],
+      "state": "atk",
+      "facing": "left",
+      "frame": 59
     }
   ]
 }

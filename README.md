@@ -61,7 +61,7 @@ TRAE_WORK_data_YingGe/
 │  │  ├─ config.py              数据加载与全局常量
 │  │  └─ data/                  10 张数据表（JSON）
 │  ├─ assets/                   像素素材（角色/敌人/环境/UI）
-│  │  ├─ characters/player/     玩家：run_r_0..23 / run_l_0..23（左右跑动各 24 帧）、idle、crouch、charge、jump、death
+│  │  ├─ characters/player/     玩家：atk_00..59（左向攻击 60 帧，三段连招）、run_r_0..23 / run_l_0..23（左右跑动各 24 帧）、idle、crouch、charge、jump、death
 │  │  ├─ characters/enemy/      敌人：idle、walk、attack1、attack2、block、defeat_0..2
 │  │  ├─ environment/           天空、云朵、远景层、前景层、ground_tile、level_map
 │  │  ├─ ui/                    胜负结算图
@@ -74,11 +74,11 @@ TRAE_WORK_data_YingGe/
 │  ├─ 设计文档/                  详细设计文档、合拍判定与节拍表、ADR-001、英歌融合方案、早期玩法设计
 │  ├─ 进度与验收/                项目进度.md、M0 任务清单、M0 开发状态、美术素材需求清单
 │  └─ screenshots/              画面预览截图（README 展示用，可由 preview.py 重新生成）
-├─ art-source/picture/          原始素材包（AI 生成，品红底）
+├─ art-source/picture/          原始素材包（AI 生成，品红底，体积过大不入库）
 ├─ archive/                     历史归档（初版横版跑酷策划案、原稿备份）
-├─ tools/                       文档工具（Markdown → DOCX）
-│  ├─ package.json              依赖声明（docx）
-│  └─ md2docx.js                转换脚本
+├─ tools/                       离线工具（美术处理 / 文档构建，均不进游戏包）
+│  ├─ art/                      美术处理：抠图、分帧、锚点对齐（make_*_frames.py、refine_edges.py）
+│  └─ docsbuild/                文档构建（md2docx.js / build_ppt.js + package.json）
 ```
 
 ---
@@ -151,7 +151,7 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 | `feel_params.json` | 手感参数：运动、辅助、战斗、判定窗口、鼓劲槽 |
 | `tempo_layers.json` | 四档板式定义与分层离散切换规则 |
 | `beat_tables.json` | 各板式的锣鼓事件表与判定点位置 |
-| `frame_data.json` | 招式帧数据（startup / active / recovery / 取消窗口） |
+| `frame_data.json` | 招式帧数据（startup / active / recovery / 取消窗口），以及每招的 `anim` 帧区间（指向 `atk_NN.png`）与 `dive` 的落地 AOE 参数 |
 | `level_segment.json` | 关卡布局（地面、平台、陷阱、地面石墙、敌人）— v1 单段 |
 | `levels.json` | 关卡索引（id / 名称 / 文件 / 是否解锁） |
 | `level_m1.json` | M1-1 三段关卡：zones / gates / ladders / one_way，以及 beat_platforms / beat_gates / switches / breakables / bounces |
@@ -220,6 +220,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - **锣鼓板式**：慢板 90 / 中板 110 / 快板 140 / 极板 150 BPM，仅在小节边界换板
 - **运动手感**：固定步长 1/120s；疾行、腾跃、二段跳、抢步、矮子步
 - **帧数据战斗**：挥槌三段、凌空挥槌两段、劈山、对击；取消窗口在 recovery 后 40%
+- **攻击动作（60 帧实测素材）**：一段突刺 / 二段过顶劈砸 / 三段前踢，`frame_data.json` 的 `anim` 给每招三段各自的源帧区间，渲染层按段内进度取帧——**active 的起始帧就是命中帧**，画面砸中与判定生效永远同一帧。步法、下蹲、劈山、对击复用同素材的不同段
+- **表现抖动（判定无关）**：每一刀重抽一次动画播放速率（±4%）与命中顿帧时长（±8ms）。判定档位、起手/后摇帧数、完美窗口一律固定，参数在 `feel_params.json` 的 `anim` 段，设 0 即关闭
 - **对击弹反**：敌人命中前 100ms 内按攻击触发，成功硬直并加鼓劲
 - **鼓劲槽与满堂彩**：疾行、命中、合拍倍率、弹反叠加；满槽即可释放
 - **陷阱**：伸缩地刺（普通地刺整图上下位移，伸出阶段伤害）+ 地面炸弹（靠近触发引信→爆炸→烟尘，爆炸击飞）；参数见 `level_segment.json` 的 `trap_tuning`
@@ -286,25 +288,25 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 ## 十一、文档工具（Markdown → DOCX）
 
-策划案以 Markdown 维护，需要提交时导出为 DOCX。转换脚本固化在 `tools/`，改完 md 一条命令即可重新导出。
+策划案以 Markdown 维护，需要提交时导出为 DOCX。转换脚本固化在 `tools/docsbuild/`，改完 md 一条命令即可重新导出。
 
 首次使用先装依赖（Node.js 环境）：
 
 ```bash
-cd tools
+cd tools/docsbuild
 npm install
 ```
 
 导出：
 
 ```bash
-cd tools
-npm run docx -- ../docs/策划案/project-drumbeat-game-design-proposal.md ../docs/策划案/project-drumbeat-game-design-proposal.docx
+cd tools/docsbuild
+npm run docx -- ../../docs/策划案/project-drumbeat-game-design-proposal.md ../../docs/策划案/project-drumbeat-game-design-proposal.docx
 ```
 
 脚本支持多级标题、无序列表（2 空格缩进为二级）、有序列表、表格、代码块、引用与行内 `**粗体**` / `` `代码` ``。版式为 A4、页边距 1 英寸、中文用 Microsoft YaHei，标题带大纲级别（Word 导航窗格可跳章）。
 
-> 说明：`tools/node_modules/` 是本地依赖目录，可随时删除后用 `npm install` 重建，无需提交。
+> 说明：`tools/docsbuild/node_modules/` 是本地依赖目录，可随时删除后用 `npm install` 重建，无需提交。
 
 ---
 
@@ -342,6 +344,14 @@ python tools/beat_preview.py        # 出 13 张机关截图到 beat_preview_out
 ```bash
 python tools/items_test.py          # Phase 3：词条汇总 / cap 截断 / 禁用字段 / 保底 6 箱 / 存档迁移 / 双 tab（112 项）
 python tools/items_preview.py       # 出 5 张界面截图到 items_preview_out/
+```
+
+攻击动作专项：
+
+```bash
+python tools/attack_anim_test.py    # 抠图质量 / 帧区间契约 / 阶段推进 / 命中帧对齐 / 抖动范围 / 朝向（33 项）
+python tools/attack_preview.py      # 出 9 张截图（三段各自时间轴 + 命中帧 + 连段衔接）到 attack_preview_out/
+python ../tools/art/make_attack_frames.py   # 重新从 art-source/hit/hitting_left 生成 60 帧（改素材后跑）
 ```
 
 ### 2. 美术接入现状（M1）

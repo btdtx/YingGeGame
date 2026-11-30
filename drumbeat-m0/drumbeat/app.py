@@ -735,6 +735,9 @@ class Game:
         atk_t = frame.first_press_time("attack")
         if atk_t is not None:
             ev = self.combat.press_attack(atk_t, p, bool(frame.held.get("down")), self.level)
+            if ev.get("started") or ev.get("chain"):
+                # 每一刀重抽一次动画播放速率：手上有变化，判定一点不动
+                self.renderer.begin_attack_anim()
             self._consume_events(ev)
 
         if frame.just_pressed("finisher"):
@@ -820,6 +823,17 @@ class Game:
         self.renderer.cam.shake(4.0, 0.16)
         self._say("石墙破开", 0.8, ORANGE)
         self.audio.schedule(t, self.bank.feedback["hit"], 0.9)
+
+    def _jittered_hitstop(self, ms: float) -> float:
+        """命中顿帧时长 ±jitter（秒）。
+
+        只影响画面停顿的长短：`_step` 在顿帧期间整帧 return、`elapsed` 不前进，
+        判定用的是音频时间戳，所以这里怎么抖都不会改变判定档位或通关计时。
+        """
+        j = float(DATA.anim.get("hitstop_jitter_ms", 0.0))
+        if j > 0.0:
+            ms += random.uniform(-j, j)
+        return max(0.0, ms) / 1000.0
 
     def _consume_events(self, ev: dict) -> None:
         if not ev:
@@ -910,7 +924,7 @@ class Game:
         if ev.get("broken"):
             self._broken_feedback(ev["broken"], t)
         if ev.get("hitstop_ms"):
-            self.hitstop_t = max(self.hitstop_t, float(ev["hitstop_ms"]) / 1000.0)
+            self.hitstop_t = max(self.hitstop_t, self._jittered_hitstop(ev["hitstop_ms"]))
 
         for e in self.level.enemies:
             if not self.level.is_active(e):   # 非活动 zone 冻结：AI/计时器一起停

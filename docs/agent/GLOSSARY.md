@@ -42,6 +42,10 @@
 | 取消窗口 | recovery 后 40% 可取消并接下一段；代码实际固定为 60% 起点 | `combat.can_cancel`、`feel_params.json` |
 | atk_g1 / g2 / g3 | 地面挥槌三段，`next` 串联 | `frame_data.json` |
 | atk_a1 / a2 | 凌空挥槌两段，a2 后接 dive | `frame_data.json` |
+| `anim` | 每招的源帧区间 `{startup:[a,b], active:[c,d], recovery:[e,f]}`（0 基闭区间，指向 `atk_NN.png`）；`active[0]` 就是命中帧 | `frame_data.json`、`hud.Renderer._attack_frame` |
+| `atk` 状态 | 玩家攻击的贴图状态键，60 帧原生**左向**素材；朝右靠 `_blit_actor` 翻转 | `assets.PLAYER_FILES`、`assets.LEFT_NATIVE_STATES` |
+| `LEFT_NATIVE_STATES` | 「原生左向」状态名单：朝右才翻转，朝左不翻（与 `FACING_DIRECT_STATES` 相反） | `assets.py` |
+| `_atk_rate` | 本刀的攻击动画播放速率，每刀由 `begin_attack_anim()` 在 1±`atk_rate_jitter` 内重抽；只改表现、不进判定 | `hud.py`、`feel_params.anim` |
 | 劈山 / dive | 空中下劈，落地后 AoE 半径 2.5 | `combat._resolve_aoe` |
 | 对击 / parry | 敌人前摇 100ms 内按攻击触发弹反，成功眩晕 1.2s | `combat._find_parry_target` |
 | 对击失败破绽 | 过早按键进入 12 帧锁定 | `combat.py:147-150` |

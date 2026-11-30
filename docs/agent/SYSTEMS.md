@@ -65,8 +65,19 @@
 - 输入入口：`_KEYMAP`（inputs.py:42）映射 A/D、空格、J、L/Shift、S、F；手柄按钮映射 `_PAD_BUTTONS`（inputs.py:53）；攻击用 `first_press_time("attack")` 取按键发生瞬间的音频时间戳。[确认]
 - 状态变化：无独立玩家状态机，由字段隐式表达——`on_ground`/`sliding`（高 0.9，400ms）/`dash_t`+`invincible_t`（250ms，200ms 无敌）/`jumps_used`（二段跳）/`dead`+`hp`；死亡后 `Game.state="dead"`，1.5s 自动 `restart(full=True)`。[确认]
 - 数据流：pygame 事件 → `InputManager.poll(t)` → `InputFrame.held/presses` → `_handle_input`（跳/抢步/攻击/矮子步/满堂彩）→ `PlayerBody.step` 与 `PlayerCombat` → 渲染。[确认]
-- 扩展点：新增按键改 `_KEYMAP`；新增角色动作需同时改 `motion.py` 与 `hud.py`（表现层未读，见 U-06）；手感改 `data/feel_params.json` 的 `motion`/`assist`。[确认/推测]
-- 状态：[确认]（控制链路）；动画表现映射 [未知]（U-06）
+- 扩展点：新增按键改 `_KEYMAP`；新增角色动作需同时改 `motion.py` 与 `hud.py`（表现层映射见下一节）；手感改 `data/feel_params.json` 的 `motion`/`assist`。[确认]
+- 状态：[确认]（控制链路）；动画表现映射见「攻击动画」小节
+
+### 攻击动画（帧区间驱动）
+
+- 职责：把 `frame_data.json` 里每招的源帧区间，按「当前阶段 + 段内进度」还原成具体贴图帧，保证命中帧与判定帧重合，连招接缝不跳。
+- 入口：`Renderer._player_state`（hud.py:1197）→ `Renderer._attack_frame`（hud.py:1205）→ `Assets.player("atk", frame)`（assets.py:91）。
+- 核心类与方法：`Renderer._attack_frame`（按 startup/active/recovery 三段独立采样，`p * _atk_rate` 后插值取帧）、`Renderer.begin_attack_anim`（每刀重抽一次播放速率）、`Renderer._attack_frame` 对 `dive` 的 `until_land` 特判（`land_t is None` 时停在蓄力帧）、`Assets.player`；数据侧 `DATA.attacks[*].anim` 与 `DATA.anim`。
+- 素材：`assets/characters/player/atk_00..59.png`，一套 60 帧**原生左向**素材，由仓库根 `tools/art/make_attack_frames.py` 从 `art-source/hit/hitting_left` 生成（玫红底抠图 + 全局统一裁剪框 + 脚底锚点 + 贴边渐隐）。朝右时由 `_blit_actor` 翻转，不另存一套。
+- 帧区间分工：`atk_g1` 突刺(04-15) / `atk_g2` 过顶劈砸(15-27) / `atk_g3` 前踢(27-47)；`atk_a1`/`atk_a2` 复用突刺与劈砸的短版，`dive` 复用劈砸（`active` 停在蓄力帧，落地才切落槌帧），`parry` 取突刺的急起手(04-13)。`crouch_atk` 不走这套，仍用 `crouch_atk_0/1/2`。
+- 三条契约（`tools/attack_anim_test.py` 断言）：`startup[1] == active[0]`（命中帧对齐判定）、帧号单调不减且单帧跳幅 ≤2、阶段区间首尾相接。
+- 抖动：`feel_params.json` 的 `anim.atk_rate_jitter`（±4% 播放速率，每刀重抽）与 `anim.hitstop_jitter_ms`（±8ms 顿帧）。**只改表现，不参与判定**：`judgement` 的窗口、`startup_f/active_f/recovery_f`、取消比例都不随机。
+- 状态：[确认] 60 帧已入库；判定框横向 reach 仍是 1.6 单位，比画面里鼓槌的可见长度长（U-14）
 
 ### 敌人/AI
 
@@ -181,7 +192,7 @@
 - 键映射：`PLAYER_FILES`（assets.py:17）、`ENEMY_FILES`（L23）、`ENV_FILES`（L31）、`UI_FILES`（L46）硬编码文件名；`manifest.json` 未被任何代码读取，仅是素材说明。[确认]
 - 回退：文件缺失或加载异常时 `_raw[rel]=None` 且 `missing += 1`，由 `hud.py` 走程序化绘制；`assets.py` 本身不抛异常。[确认/推测：hud 回退细节未读]
 - 数据流：`Assets.__init__` 预加载全部素材 → HUD 按 `player/enemy/env/ui` 查询 Surface；`far*` 层保留整幅画布的分支已实现；其余层裁剪后缩放 → `scaled/flipped/tinted` 缓存后 blit。[确认]
-- 扩展点：新增素材需加文件到对应目录并改 `assets.py` 映射表；玩家现有 `run`/`run_l`（左右各 24 帧、自带朝向，按移动距离 0.30 单位/帧推进循环）、11.25 的 `idle`/`crouch`/`crouch_atk`，以及 `jump`/`charge`/`death`；`far`（远景层_1）已启用且锁定焦距，`远景层_2..4` 因场景气质冲突未启用，`cloud2` / `fore_2..4` 仍未使用；新增加载格式需改 `_load`。[确认]
+- 扩展点：新增素材需加文件到对应目录并改 `assets.py` 映射表；玩家现有 `atk_00..59`（攻击 60 帧，原生左向）、`run`/`run_l`（左右各 24 帧、自带朝向，按移动距离 0.30 单位/帧推进循环）、11.25 的 `idle`/`crouch`/`crouch_atk`，以及 `jump`/`death`（`charge.png` 已不再被任何状态使用）；`far`（远景层_1）已启用且锁定焦距，`远景层_2..4` 因场景气质冲突未启用，`cloud2` / `fore_2..4` 仍未使用；新增加载格式需改 `_load`。[确认]
 - 状态：[确认] 直接加载 + 缺图回退；远景层 `far` 已启用（带雾、锁定焦距）；`hud.py` 回退绘制细节 [未知]（U-06）
 
 ### 配置表/数据表
@@ -204,7 +215,7 @@
 - 核心步骤：`--onefile --windowed --name "踏鼓M0"`；`--add-data "drumbeat/data;drumbeat/data"`；`--add-data "assets;assets"`；`--collect-all sounddevice`；排除 tkinter/matplotlib/PIL/scipy/pandas。[确认]
 - 产物：`drumbeat-m0/dist/踏鼓M0.exe`（build.ps1:24 提示）。[确认]
 - 运行入口：`run.py` 捕获异常写 `crash.log` 并弹 Windows 消息框（run.py:19-38）。[确认]
-- 文档工具链：`tools/package.json` 提供 `npm run docx`（md2docx.js）与 `npm run ppt`（build_ppt.js），仅生成 DOCX/PPT，不参与游戏打包。[确认]
+- 文档工具链：`tools/docsbuild/package.json` 提供 `npm run docx`（md2docx.js）与 `npm run ppt`（build_ppt.js），仅生成 DOCX/PPT，不参与游戏打包。[确认]
 - 扩展点：新增数据/素材目录需在 `build.ps1` 增加 `--add-data`；新增 Python 依赖需确认 PyInstaller 能收集（sounddevice 用 `--collect-all`）。[确认]
 - 状态：[确认] 仅 Windows exe；网页版/其他平台 [未知]（未实现）
 
@@ -214,16 +225,16 @@
 - 入口：`drumbeat/app.py:9`（pygame）、`synth.py:10`/`audio.py:16`（numpy）、`audio.py:18-21`（sounddevice，try/except 可选）。
 - 强依赖：`pygame`（渲染/输入/事件，缺失无法启动）、`numpy`（音频合成/混音，缺失无法启动）。[确认]
 - 弱依赖：`sounddevice`（仅音频输出；导入失败或设备不可用时降级 `NullAudioEngine`，判定仍可跑）。[确认]
-- 构建依赖：`pyinstaller`（仅打包时）；文档依赖：`docx ^9.10.0`、`pptxgenjs ^4.0.1`（tools/package.json）。[确认]
+- 构建依赖：`pyinstaller`（仅打包时）；文档依赖：`docx ^9.10.0`、`pptxgenjs ^4.0.1`（tools/docsbuild/package.json）。[确认]
 - 插件目录：仓库内无 `plugin/`、`vendor/`、`third_party/`、`Packages/` 等第三方 SDK 目录；无 Unity/Unreal 插件。[确认]
 - 数据流：无插件加载器/反射注册；依赖在 import 时静态绑定。[确认]
-- 扩展点：新增 pip 依赖需更新 README 安装命令并在 `build.ps1` 处理收集；新增 npm 依赖改 `tools/package.json`。[确认]
+- 扩展点：新增 pip 依赖需更新 README 安装命令并在 `build.ps1` 处理收集；新增 npm 依赖改 `tools/docsbuild/package.json`。[确认]
 - 状态：[确认]
 
 ### 编辑器工具
 
 - 职责：项目无引擎内编辑器；提供无窗口冒烟测试、渲染预览与文档转换三类 CLI 工具。
-- 入口：`drumbeat-m0/tools/smoke_test.py:50`（`main`）；`drumbeat-m0/tools/preview.py:48`（`main`）；`tools/package.json` 的 `docx` / `ppt` 脚本。
+- 入口：`drumbeat-m0/tools/smoke_test.py:50`（`main`）；`drumbeat-m0/tools/preview.py:48`（`main`）；`tools/docsbuild/package.json` 的 `docx` / `ppt` 脚本。
 - 核心类与方法：`smoke_test.main`（smoke_test.py:50；`_ground_at` L29、`_hazard_ahead` L36、`_low_wall_ahead` L43）；`preview.main`（preview.py:48）；`md2docx.js` / `build_ppt.js`（根 `tools/`）
 - 冒烟测试：强制 `SDL_VIDEODRIVER=dummy` / `SDL_AUDIODRIVER=dummy`，用 `NullAudioEngine` + 虚拟时钟跑 60s，机器人自动跳跃/矮子步/踩拍攻击，最后校验通关、完美率≥75%、|Δt|≤30ms、敌人全清、面板无异常（smoke_test.py:171-178）。[确认]
 - 预览工具：同样无窗口，按 0/2/4/6/8/10/12s 输出普通、`_debug`、`_feel` 三版 PNG，结算时输出 `state_cleared.png`（preview.py:66-109）。[确认]

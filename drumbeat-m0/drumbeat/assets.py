@@ -49,11 +49,15 @@ PLAYER_FILES = {
     "crouch_l": ["crouch_l.png"],               # 下蹲预备（朝左）
     "crouch_atk": ["crouch_atk_0.png", "crouch_atk_1.png", "crouch_atk_2.png"],
     "air": ["jump.png"],
-    "attack": ["charge.png"],
+    # 攻击：一套 60 帧原生左向素材（突刺 / 过顶劈砸 / 前踢），
+    # 帧区间由 frame_data.json 的 anim 字段按招式分配，渲染层按段内进度取帧。
+    "atk": [f"atk_{i:02d}.png" for i in range(60)],
     "death": ["death.png"],
 }
 # 这些状态的素材自带朝向（右向帧 / 左向帧），绘制时不应再按 facing 翻转
 FACING_DIRECT_STATES = ("idle", "idle_l", "crouch", "crouch_l", "run", "run_l")
+# 原生「左向」素材：朝右时需要翻转，朝左时不翻转（与 FACING_DIRECT_STATES 相反）
+LEFT_NATIVE_STATES = ("atk",)
 ENEMY_FILES = {
     "walk": ["walk.png"],
     "idle": ["idle.png"],

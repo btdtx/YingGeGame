@@ -7,13 +7,14 @@
 from __future__ import annotations
 
 import math
+import random
 
 import pygame
 
-from .assets import BOSS_ANCHOR, FACING_DIRECT_STATES, Assets
+from .assets import BOSS_ANCHOR, FACING_DIRECT_STATES, LEFT_NATIVE_STATES, Assets
 from .boss_art import (BOSS_RENDER_SCALE, alpha_mask, effective_rotation,
                        light_bands, rotated_anchor_px)
-from .config import DATA, PIXELS_PER_UNIT as BASE_PPU, SCREEN_H, SCREEN_W
+from .config import DATA, FRAME_MS, PIXELS_PER_UNIT as BASE_PPU, SCREEN_H, SCREEN_W
 
 # 英歌脸谱配色：红 / 黑 / 白 / 金
 RED = (200, 16, 46)
@@ -85,6 +86,9 @@ FOG_COLOR = (205, 212, 232)
 # 帧推进由「移动距离」驱动（feel_params.assist.run_frame_dist 单位/帧），
 # 8 单位/秒下约 26.7fps，一个 12 帧子循环约 0.45s，与旧循环节奏一致。
 RUN_FRAME_COUNT = 24
+# 攻击动画的表现层抖动：每刀重新抽一次播放速率（±atk_rate_jitter），
+# 只改「动画播多快」，不改判定。设为 0 即完全固定。
+_ATK_RNG = random.Random(20261130)
 
 
 def load_font(size: int) -> pygame.font.Font:
@@ -378,6 +382,7 @@ class Renderer:
         self._anim_dist = 0.0
         self._last_px = 0.0
         self._idle_t = 0.0             # 待机动画计时（4 帧循环）
+        self._atk_rate = 1.0           # 本刀的攻击动画播放速率（表现抖动，判定无关）
         self._hp_fx = BarFx("hp")
         self._energy_fx = BarFx("energy")
         self._dust: list[dict] = []        # 坠地冲击尘土 / 火星
@@ -400,6 +405,7 @@ class Renderer:
         self._energy_fx.reset()
         self._dust.clear()
         self._geo_anim.clear()
+        self._atk_rate = 1.0
 
     # ------------------------------------------------------------------ 冲击特效
     def spawn_impact(self, wx: float, wy: float, strength: float = 1.0) -> None:
@@ -1190,6 +1196,47 @@ class Renderer:
         surf.blit(img, img.get_rect(midbottom=(x, y)))
         return True
 
+    def begin_attack_anim(self) -> None:
+        """每一刀开始时重抽一次表现速率（判定完全不受影响，见 feel_params.anim）。"""
+        j = float(DATA.anim.get("atk_rate_jitter", 0.0))
+        self._atk_rate = 1.0 if j <= 0.0 else 1.0 + _ATK_RNG.uniform(-j, j)
+
+    def _attack_frame(self, combat) -> int:
+        """按招式当前所处阶段与段内进度，取攻击素材的源帧号。
+
+        三段独立采样：startup / active / recovery 各自用自己的帧区间，
+        active 的起始帧就是命中帧，所以「画面砸中」与「判定生效」永远同一帧。
+        """
+        a = DATA.attacks.get(combat.attack_id or "")
+        if not a:
+            return 0
+        anim = a.get("anim")
+        if not anim:
+            return 0
+        s = float(a["startup_f"]) * FRAME_MS / 1000.0
+        act_raw = a["active_f"]
+        act = None if act_raw == "until_land" else float(act_raw) * FRAME_MS / 1000.0
+        r = max(1e-6, float(a["recovery_f"]) * FRAME_MS / 1000.0)
+        t = combat.t
+        if t < s:
+            lo, hi = anim["startup"]
+            p = t / max(1e-6, s)
+        elif act is None:
+            if combat.land_t is None:
+                lo, hi = anim["active"]
+                p = 0.0
+            else:
+                lo, hi = anim["recovery"]
+                p = (t - combat.land_t) / r
+        elif t < s + act:
+            lo, hi = anim["active"]
+            p = (t - s) / max(1e-6, act)
+        else:
+            lo, hi = anim["recovery"]
+            p = (t - s - act) / r
+        p = min(1.0, max(0.0, p * self._atk_rate))
+        return int(lo + round((hi - lo) * p))
+
     def _player_state(self, player, combat, dt: float = 0.0) -> tuple[str | None, int]:
         """返回（动作名, 帧号）；左右待机/下蹲帧自带朝向，不再叠加翻转。"""
         if player.dead:
@@ -1200,7 +1247,7 @@ class Renderer:
             f = 0 if p == "startup" else (1 if p == "active" else 2)
             return "crouch_atk", f
         if combat.attack_id:
-            return "attack", 0
+            return "atk", self._attack_frame(combat)
         if not player.on_ground:
             return "air", 0
         if player.sliding:
@@ -1260,8 +1307,12 @@ class Renderer:
         spr = self.assets.player(state, frame) if state else None
         tint = (70, 55, 0) if player.invincible else None
         yscale = 0.55 if player.sliding else 1.0
-        # idle/idle_l 等素材自带朝向，避免二次翻转；其余按 player.facing 翻转
-        draw_facing = 1 if state in FACING_DIRECT_STATES else player.facing
+        # idle/idle_l 等素材自带朝向，避免二次翻转；攻击素材原生朝左，
+        # 朝右时才翻转；其余按 player.facing 翻转。
+        if state in LEFT_NATIVE_STATES:
+            draw_facing = -1 if player.facing > 0 else 1
+        else:
+            draw_facing = 1 if state in FACING_DIRECT_STATES else player.facing
         if player.dash_t > 0.0:
             self._draw_dash_trail(surf, player, x, y)
         if not self._blit_actor(surf, spr, x, y, draw_facing, yscale, tint):

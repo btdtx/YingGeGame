@@ -62,6 +62,11 @@
     "anchor_options": ["keydown", "active_frame"],
     "user_offset_ms": 0
   },
+  "anim": {
+    "atk_rate_jitter": 0.04,
+    "hitstop_jitter_ms": 8,
+    "note": "只抖表现层，不碰判定：每刀动画播放速率 ±4%（每一刀重新抽一次），命中顿帧时长 ±8ms。startup/active/recovery 的帧数、判定锚点、完美/合拍窗口一律固定，判定结果与抖动完全无关——踩拍必中的肌肉记忆不能被随机性破坏。想彻底关掉把两项都设为 0。"
+  },
   "drum_energy": {
     "gauge_max": 100.0,
     "run_gain_per_s": 6.0,

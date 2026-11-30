@@ -95,6 +95,8 @@ class Data:
         self.enemy = self.feel["enemy"]
         self.judgement = self.feel["judgement"]
         self.energy = self.feel["drum_energy"]
+        # 表现层抖动（只影响动画播放速率与顿帧时长，与判定无关）
+        self.anim = self.feel.get("anim", {})
 
     def _judge_offsets(self) -> list[int]:
         strong = [int(b) - 1 for b in self.tempo["strong_beats"]]
