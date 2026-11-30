@@ -8,6 +8,7 @@ drumbeat-m0/zone_preview_out/
 drumbeat-m0/beat_preview_out/
 drumbeat-m0/items_preview_out/
 drumbeat-m0/run_preview_out/
+drumbeat-m0/attack_preview_out/
 drumbeat-m0/parallax_exp_out/
 **/__pycache__/
 *.pyc
@@ -36,9 +37,14 @@ venv/
 # ---------- WorkBuddy 工作记忆 ----------
 .workbuddy/
 
-# ---------- 原始素材包（约 52.7 MB）----------
-# 原始 AI 素材包（品红底，需处理），与 drumbeat-m0/assets/ 的成品并存，
-# 便于队友重新抠图/分帧；处理规则见 README「美术素材 → 抠图规则」。
+# ---------- 原始素材包（约 376 MB，本地保存，不入库）----------
+# 原始 AI 素材包（品红底，需处理），与 drumbeat-m0/assets/ 的成品并存。
+# 体积过大不进仓库，协作时另行分发；处理规则见 README「美术素材 → 抠图规则」。
+art-source/
+
+# ---------- 汇报成品（约 95 MB，本地保存，不入库）----------
+docs/汇报/*.pptx
+docs/汇报/*.docx
 
 # ---------- 素材临时备份与打包 ----------
 art-source/*_backup_*/

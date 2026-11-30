@@ -24,7 +24,8 @@ import sys
 import numpy as np
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 本脚本位于 tools/art/，仓库根在上两级
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, "art-source", "11.25")
 DST = os.path.join(ROOT, "drumbeat-m0", "assets", "characters", "player")
 MANIFEST = os.path.join(ROOT, "drumbeat-m0", "assets", "manifest.json")

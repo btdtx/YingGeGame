@@ -5,9 +5,9 @@ const path = require("path");
 const fs = require("fs");
 const PptxGenJS = require("pptxgenjs");
 
-const OUT_DIR = path.resolve(__dirname, "..", "docs", "汇报");
+const OUT_DIR = path.resolve(__dirname, "..", "..", "docs", "汇报");
 const OUT = path.join(OUT_DIR, "踏鼓-英歌舞非遗数字化-项目汇报.pptx");
-const SHOT = (n) => path.resolve(__dirname, "..", "docs", "screenshots", n);
+const SHOT = (n) => path.resolve(__dirname, "..", "..", "docs", "screenshots", n);
 
 // ─────────────────────────────── 设计令牌（暖色调）
 const T = {

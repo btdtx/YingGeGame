@@ -23,7 +23,7 @@ import sys
 from PIL import Image, ImageFilter
 
 # 角色贴图根目录（相对本脚本的上级仓库）
-CHAR_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+CHAR_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                         "drumbeat-m0", "assets", "characters")
 
 # 品红判定（HSV 色相法）。纯品红底为 #FF00FF：色相 300°、饱和度 1.0、亮度 1.0。

@@ -1,12 +1,12 @@
 // 《踏鼓》文档工具：Markdown → DOCX
 // 支持：多级标题 / 无序列表（含 2 空格缩进的二级嵌套）/ 有序列表 / 表格 / 代码块 / 引用 / 行内 **粗体** 与 `代码`
 //
-// 用法（在 tools 目录下）：
+// 用法（在 tools/docsbuild 目录下）：
 //   npm install
 //   npm run docx -- <输入.md> <输出.docx>
 //
 // 例：
-//   npm run docx -- ../docs/策划案/project-drumbeat-game-design-proposal.md ../docs/策划案/project-drumbeat-game-design-proposal.docx
+//   npm run docx -- ../../docs/策划案/project-drumbeat-game-design-proposal.md ../../docs/策划案/project-drumbeat-game-design-proposal.docx
 //
 // 说明：正文中文用 Microsoft YaHei；若本机无该字体，Word 会自动回退到其他中文字体。
 const fs = require("fs");

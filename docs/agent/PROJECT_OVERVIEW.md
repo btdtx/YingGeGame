@@ -68,9 +68,9 @@ YingGeGame-main/
 │  ├─ run.py / run.bat          # 启动入口
 │  └─ build.ps1 / 踏鼓M0.spec   # PyInstaller 打包
 ├─ docs/                        # agent / screenshots / 汇报 / 策划案 / 设计文档 / 进度与验收
-├─ art-source/picture/          # 原始素材包（约 52.7 MB，品红底）
+├─ art-source/picture/          # 原始素材包（约 376 MB，品红底，不入库）
 ├─ archive/                     # 历史归档（早期跑酷策划案等）
-└─ tools/                       # Node 文档工具（md2docx.js / build_ppt.js）
+└─ tools/                       # 离线工具：art/（素材处理）+ docsbuild/（文档构建）
 ```
 
 ## 六、目录职责表
@@ -87,9 +87,10 @@ YingGeGame-main/
 | `drumbeat-m0/build.ps1`、`踏鼓M0.spec` | PyInstaller 打包配置 | 否（发布） |
 | `docs/` | 策划案、设计文档、进度与验收、汇报材料 | 否（文档） |
 | `docs/agent/` | Agent 产出物落点（本文件所在目录） | 否 |
-| `art-source/picture/` | AI 生成的原始素材，供重新抠图/分帧 | 否（素材源） |
+| `art-source/` | AI 生成的原始素材（约 376 MB），供重新抠图/分帧；体积过大不入库，需另行分发 | 否（素材源） |
 | `archive/` | 历史归档与早期版本 | 否 |
-| `tools/` | Node 文档工具，Markdown 转 DOCX、汇报 PPT 生成 | 否（文档工具） |
+| `tools/art/` | 素材处理脚本：抠图、分帧、锚点对齐、边缘修整 | 否（素材工具） |
+| `tools/docsbuild/` | 文档构建：Markdown 转 DOCX、汇报 PPT 生成 | 否（文档工具） |
 
 ## 七、提交历史（GitHub API）
 
@@ -118,5 +119,5 @@ YingGeGame-main/
 6. **音频设备依赖**：缺少 sounddevice 或音频设备时自动静音降级，实际试玩环境是否出声未确认。
 7. **文化参数待确认**：极板 150 BPM 上限仍待非遗传承人试听确认（OQ-2）。
 8. **素材缺口**：玩家 `idle` 与全部招式帧、敌人 `hurt`、障碍物与 HUD 素材缺失；M2 因此阻塞，当前战斗表现存在程序化色块回退。
-9. **大体积二进制未展开**：`docs/汇报/` 约 98 MB（单个 PPT 约 99.6 MB）、`art-source/` 约 52.7 MB，仅确认存在，未逐项审阅内容。
+9. **大体积二进制已移出仓库**：`art-source/` 约 376 MB、`docs/汇报/` 约 95 MB（单个汇报 PPT），两者均在 `.gitignore` 中排除，只保留本地副本；仓库跟踪内容收敛到约 30 MB。
 10. **文档状态早于最新提交**：《项目进度.md》更新时间为 2026-10-14，而仓库最新提交为 2026-10-20，个别进度描述可能滞后。

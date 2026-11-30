@@ -6,7 +6,7 @@
   run_5 = run_2 的对侧腿版本
 镜像只作用于裁切线以下，风格、调色板、画布尺寸与原素材完全一致。
 
-运行：python tools/make_walk_frames.py
+运行：python tools/art/make_walk_frames.py
 重复运行安全（覆盖生成同一结果）。
 """
 from __future__ import annotations
@@ -14,14 +14,17 @@ from __future__ import annotations
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# 本脚本位于 tools/art/，仓库根在上两级，游戏包在 drumbeat-m0/
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+M0 = os.path.join(ROOT, "drumbeat-m0")
+sys.path.insert(0, M0)
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pygame  # noqa: E402
 
 import drumbeat.assets  # noqa: F401,E402  触发 Windows 下图像解码 DLL 预加载
 
-ASSET_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "characters", "player")
+ASSET_DIR = os.path.join(M0, "assets", "characters", "player")
 
 # (源帧, 输出帧, 裁切线高度比例)：裁切线以下为腿部区域，做水平镜像
 # 线取在袍摆处（长飘带居中不受影响），并避开手持英歌槌的位置

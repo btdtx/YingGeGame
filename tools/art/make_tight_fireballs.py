@@ -21,7 +21,8 @@ import os
 import numpy as np
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 本脚本位于 tools/art/，仓库根在上两级
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SRC = os.path.join(ROOT, "drumbeat-m0", "assets", "characters", "boss", "fireball")
 META = os.path.join(SRC, "tight_meta.json")
 THR = 8

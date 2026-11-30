@@ -13,7 +13,7 @@
 | 表现层 | `hud.Renderer`、`assets.Assets` | 相机、视差背景、角色/敌人绘制、HUD 与调试面板、贴图加载 |
 | 平台层 | `audio.AudioEngine` / `NullAudioEngine`、`synth.Bank` | 音频时钟/混音、程序化锣鼓合成、无设备降级 |
 | 数据层 | `config.Data` + `drumbeat/data/*.json` | 启动时加载 8 张 JSON（`items.json` 走 `items.ItemDB`），`Data` 作为全局单例 |
-| 工具层 | `tools/smoke_test.py`、`tools/preview.py`、根 `tools/*.js` | 无窗口验收、渲染出图、文档转换 |
+| 工具层 | `drumbeat-m0/tools/*.py`、`tools/art/*.py`、`tools/docsbuild/*.js` | 无窗口验收、渲染出图、素材处理、文档转换 |
 
 ## 二、模块依赖
 
@@ -111,6 +111,6 @@ profile.json ──load()──→ Game.profile ──equipped_map()──→ Lo
 - 渲染层直接读取玩法对象字段（`player.dead/on_ground/sliding`、`enemy.state/hp`），没有视图模型或场景抽象（hud.py:226-297）。[确认]
 - 关卡按 `levels.json` 索引加载，`Level` 支持 schema v1（单段）与 v2（`zones/gates/ladders/one_way` + Phase 2 的 `beat_platforms/beat_gates/switches/breakables/bounces`）；敌人 `spec["type"]` 仍未参与分派（只有一种巡逻兵）。（config.py、level.py）[确认]
 - 节拍地形的拍位时钟由 `MusicDirector.beat_pos` 提供：`Game._step` 开头与 `_update_camera` 各调一次 `Level.update_beat(beat_pos, bpm)`，结果写进 `Level._beat_solid/_beat_block` 与 `beat_states`，碰撞（`motion`）与渲染（`hud`）共用同一份。（beatgeo.py、level.py、app.py）[确认]
-- 表现层状态映射集中在 `hud.py:_player_state`：玩家攻击用 `charge.png`、站立用 `idle`/`idle_l`、跑动按 facing 取 `run`/`run_l` 各 24 帧（自带朝向）、敌人 `stun` 用 `block`；素材键登记在 `assets.py:PLAYER_FILES`。[确认]
+- 表现层状态映射集中在 `hud.py:_player_state`：**玩家攻击不再是一张 `charge.png`**，而是 `_attack_frame()` 按 `frame_data.json` 每招的 `anim` 三段区间、用「阶段 + 段内进度」算出具体帧（`atk_00..59` 一套 60 帧原生左向素材，朝右翻转）；站立用 `idle`/`idle_l`、跑动按 facing 取 `run`/`run_l` 各 24 帧（自带朝向）、敌人 `stun` 用 `block`；素材键登记在 `assets.py:PLAYER_FILES`。[确认]
 - `Assets` 同步预加载全部素材，当前规模（31 项）可接受；没有异步/分包机制（assets.py:78-88）。[确认]
 - 无存档、设置持久化、网络、热更新或 Mod 机制（见 SYSTEMS.md 批次 3/4）。[确认]

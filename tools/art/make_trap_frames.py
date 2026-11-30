@@ -21,7 +21,8 @@ import sys
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
+# HERE = tools/art/，仓库根在其上两级
+ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from make_1125_frames import _flood_background, cutout  # noqa: E402
 

@@ -16,7 +16,8 @@ import sys
 import pygame
 
 # 运行目录定位到仓库根，保证 assets 路径稳定
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 本脚本位于 tools/art/，仓库根在上两级
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT_DIR = os.path.join(ROOT, "drumbeat-m0", "assets", "ui")
 OUT_PATH = os.path.join(OUT_DIR, "title.png")
 
