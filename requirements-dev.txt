@@ -1,5 +1,4 @@
-# 重制美术素材 / 打包 exe 时才需要；日常游玩只需 requirements.txt
+# 打包 exe 时才需要；日常运行与验收测试只需 requirements.txt
 -r requirements.txt
 
-pillow==13.0.0
 pyinstaller==6.22.3

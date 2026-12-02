@@ -96,7 +96,7 @@ python -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-> 三个运行依赖：`pygame` 渲染与输入、`numpy` 帧处理、`sounddevice` 音频时钟。没有音频设备时游戏会自动降级到静音时钟，判定照常运行。重制美术素材或打包 exe 时再装 `requirements-dev.txt`（追加 Pillow 与 PyInstaller）。
+> 四个依赖：`pygame` 渲染与输入、`numpy` 帧处理、`sounddevice` 音频时钟、`Pillow` 供图像验收脚本读取帧素材。没有音频设备时游戏会自动降级到静音时钟，判定照常运行。打包 exe 时再装 `requirements-dev.txt`（追加 PyInstaller）。
 
 ### 2. 运行游戏
 
