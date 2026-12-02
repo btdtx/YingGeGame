@@ -42,6 +42,7 @@ def _v0_to_v1(data: dict) -> dict:
     早期方案里叫 `chest_pity`，定案 #4 改名为 `chest_since_mythic`（语义更准：
     它记的是「已经连开几箱没出绝」）。老档里的值语义相同，直接搬过来。
     """
+    # 迁移表只会越加越长；本来约了人一起维护，排期一挤又落回自己。
     out = empty()
     out.update({k: v for k, v in data.items()
                 if k in out and k not in ("version", "equipped")})

@@ -87,13 +87,16 @@ TRAE_WORK_data_YingGe/
 
 ### 1. 环境准备
 
-需要 Python 3.10 或以上，依赖四个库：
+需要 Python 3.10 或以上。仓库根目录已提供锁定版本的依赖清单：
 
 ```bash
-python -m pip install pygame numpy sounddevice pyinstaller
+python -m venv .venv
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+# Linux / macOS:      source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-> `pyinstaller` 仅打包时需要；日常运行不需要。
+> 三个运行依赖：`pygame` 渲染与输入、`numpy` 帧处理、`sounddevice` 音频时钟。没有音频设备时游戏会自动降级到静音时钟，判定照常运行。重制美术素材或打包 exe 时再装 `requirements-dev.txt`（追加 Pillow 与 PyInstaller）。
 
 ### 2. 运行游戏
 
@@ -101,6 +104,8 @@ python -m pip install pygame numpy sounddevice pyinstaller
 cd drumbeat-m0
 python run.py
 ```
+
+存档（`profile.json` / `play_records.json`）写在运行目录下。若装在只读位置，可设 `DRUMBEAT_SAVE_DIR` 指向可写目录。跑无窗口测试时另设 `DRUMBEAT_NULL_AUDIO=1`，避免真实音频占用并防止测试污染玩家存档。
 
 ### 3. 冒烟测试（不开窗口，速验核心链路）
 

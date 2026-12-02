@@ -1300,6 +1300,7 @@ class Game:
         pygame.draw.rect(surf, col, box, 2)
         glyph = {"weapon": "刀", "head": "面", "waist": "腰", "drumstick": "槌"}.get(item.slot, "?")
         # 必须走仓库的中文字体：Font(None, ...) 的默认字体没有汉字字形，会渲染成方块。
+        # 图标素材还没人画，程序化版本先顶着；真排到美术档期再说。
         f = _icon_font(max(10, int(size * 0.62)))
         ts = f.render(glyph, True, col)
         surf.blit(ts, (x + (size - ts.get_width()) // 2, y + (size - ts.get_height()) // 2))

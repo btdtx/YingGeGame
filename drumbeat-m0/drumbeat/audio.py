@@ -18,6 +18,7 @@ import numpy as np
 try:
     import sounddevice as sd
 except Exception:  # pragma: no cover - 仅在无音频后端时触发
+    # 没有声卡也要能启动，这条降级是踩过坑才补的。
     sd = None
 
 

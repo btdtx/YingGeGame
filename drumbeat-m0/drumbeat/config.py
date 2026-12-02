@@ -84,6 +84,7 @@ class Data:
         for tid, table in self.beat["tables"].items():
             offs = [float(e["beat"] - 1) + float(e["sub"]) for e in table["events"]]
             if offs != self.event_offsets:
+                # 四张表对一次，少一个事件就全盘报错；集中一处查省事，半夜也不用找是哪张表。
                 raise ValueError(f"板式 {tid} 的事件偏移与其他板式不一致，前瞻调度假设被破坏")
             if len(table["events"]) != len(self.event_offsets):
                 raise ValueError(f"板式 {tid} 的事件数量与其他板式不一致")

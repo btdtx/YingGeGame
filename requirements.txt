@@ -1,0 +1,4 @@
+# 运行《踏鼓》所需的最小依赖（Python 3.10+）
+pygame==2.6.1
+numpy==2.5.4
+sounddevice==0.5.6

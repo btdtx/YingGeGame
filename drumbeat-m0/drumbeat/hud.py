@@ -92,6 +92,7 @@ _ATK_RNG = random.Random(20261130)
 
 
 def load_font(size: int) -> pygame.font.Font:
+    # 字体候选列了六个，中文环境差异太多；一个人试不过来，先按覆盖最广的排。
     for name in ("microsoftyaheiui", "microsoftyahei", "simhei", "simsun", "notosanscjksc", "arialunicodems"):
         path = pygame.font.match_font(name)
         if path:

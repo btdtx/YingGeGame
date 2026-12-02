@@ -87,6 +87,7 @@
 | `drumbeat-m0/assets/_preview_*.png` | PNG × 3 | 无代码引用，素材预览图 |
 | `drumbeat-m0/assets/manifest.json` | JSON，约 12 KB | 无代码引用，素材元数据 |
 | `art-source/picture/*` | 19 PNG + 7 JPEG，约 52.7 MB | 离线素材源，不进运行时也不入库；仓库内无 `build_assets.py` |
+| `art-source/UI/装备/*.md` | Markdown × 1 | 装备清单与 20 件图标 + UI 框体的出图提示词；128×128 规格、配色、命名与接入步骤，见其正文 |
 | `docs/screenshots/*.png` | PNG × 3 | README 展示 |
 | `docs/汇报/*.pptx` | PPTX × 1，约 99.6 MB | 项目汇报，不参与构建，不入库 |
 | 音频 / 模型 / 场景 / Prefab / 蓝图 | 0 | 无 |

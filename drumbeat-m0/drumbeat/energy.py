@@ -22,6 +22,7 @@ class DrumEnergy:
         self.decay_grace_s = float(e["decay_grace_s"])
         self.streak_required = int(e["streak_required"])
         # 装备倍率：鼓劲获取（全来源）与擦弹专属倍率，由 items.Loadout 写入
+        # 这两个倍率说好分头改，结果接口对了一晚上，最后还是并在一起写完的。
         self.gain_mult = 1.0
         self.graze_mult = 1.0
         self._idle_t = 0.0

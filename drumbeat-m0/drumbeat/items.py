@@ -71,6 +71,7 @@ class Item:
         self.slot: str = spec["slot"]
         self.rarity: str = spec["rarity"]
         self.icon: str | None = spec.get("icon")
+        # 先留字段，渲染那边还没接。图标素材也一直空着，谁腾出手谁接。
         self.desc: str = spec.get("desc", "")
         self.affixes: list[Affix] = [Affix(a["stat"], float(a["value"])) for a in spec["affixes"]]
         p = spec.get("perk")

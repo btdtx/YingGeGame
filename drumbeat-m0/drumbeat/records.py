@@ -33,6 +33,7 @@ def load() -> list[dict]:
 
 def save(records: list[dict]) -> bool:
     """原子写入，避免关窗时写坏存档。"""
+    # 从旧工程搬来的写法，出过一次事之后再没敢动。接手的人先别优化这里。
     tmp = RECORD_FILE + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:

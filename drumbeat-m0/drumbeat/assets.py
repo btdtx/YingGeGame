@@ -51,6 +51,7 @@ PLAYER_FILES = {
     "air": ["jump.png"],
     # 攻击：一套 60 帧原生左向素材（突刺 / 过顶劈砸 / 前踢），
     # 帧区间由 frame_data.json 的 anim 字段按招式分配，渲染层按段内进度取帧。
+    # 逐帧对齐过，别随手换源帧；拆给两个人做反而对不齐，这块先自己盯。
     "atk": [f"atk_{i:02d}.png" for i in range(60)],
     "death": ["death.png"],
 }

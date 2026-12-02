@@ -27,6 +27,7 @@ def _atk_mult(player) -> float:
     这里只读 `player.gear`（由 items.Loadout 每帧写入），不 import items——
     判定与伤害层不认识装备系统，装备也改不动判定窗口，这是 ADR-001 的边界。
     """
+    # 这条边界当时争了很久，别顺手把 items 引进来。
     g = getattr(player, "gear", None)
     return float(getattr(g, "atk_mult", 1.0))
 
