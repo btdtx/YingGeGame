@@ -11,6 +11,7 @@
 5. `docs/agent/UNKNOWNS.md` — 未确认点、风险清单
 6. `docs/agent/ASSET_PIPELINE.md` — 资源、配置表、构建打包（涉及素材或发布时必读）
 7. `docs/agent/GLOSSARY.md` — 术语、类名、缩写（遇到不熟悉的词先查这里）
+8. `docs/agent/GESTURE_INPUT.md` — 手势（摄像头）输入层的分层、映射表、三条硬契约与调参流程（改手势/判定桥接前必读）
 
 # 工作约定
 
@@ -42,3 +43,8 @@
    - **特效只在 `app.py` 一侧挂**：`combat/boss/motion` 只往事件 dict 里塞字段，`_consume_events` 调 `loadout.perk(hook, ctx)` 后 `update` 进去。战斗层 import `items` 会把判定层污染掉。
 10. **测试环境要隔离两样东西**：①`Game()` 默认会开一个 PortAudio 流（`sounddevice`，`SDL_AUDIODRIVER=dummy` 压不住它），连开 3–6 个实例会原生崩溃（SIGSEGV / SIGILL），所以 `tools/*.py` 统一设 `DRUMBEAT_NULL_AUDIO=1`；②`smoke_test` 会跑到通关，若不设 `DRUMBEAT_SAVE_DIR` 就会真往玩家档里发装备、往排行榜写假成绩，所以同一处还要设它（`config.app_dir()` 会据此改道）。新脚本照抄头部那四行 `os.environ.setdefault`。
 11. **素材与发布债**：`assets/manifest.json` 未被运行时代码读取，玩家素材缩放不一致（`run_0..3` 为 1/6，`charge/jump/death` 为 1/3）；无 CI，版本 `0.1.0` 未嵌入 exe，发布前只能靠本地 `smoke_test` 验收。
+12. **手势层是「输入源」不是「判定期」**：
+   - 手势只许产出 `Press(action, audio_time)` 与 `held`；`judgement.py` 的窗口、`user_offset_ms`、锚点一律不碰。摄像头链路延迟用「事件时刻反算音频时钟」吸收，**不许**在 gesture 层里预判拍点或加偏移。
+   - `InputManager._kbd` 是键鼠的纯净状态，`frame.held` 是「键鼠 ∪ 手势」的结果。若把并集结果当下一帧基准，手势一松手就永远按着。
+   - 映射逻辑必须留在 `gesture/mapping.py`（纯函数，`tools/gesture_test.py` 无摄像头可验）；`tracker.py` 只负责取样。`service.poll_into` 的时间戳换算（`t_audio - (now_perf - event_perf)`）是判定正确性的单点，改它等于改判定。
+   - 满堂彩在游戏侧要过鼓劲（`release_finisher` 会 `rejected`），所以双拳必须带 `fist_confirm_ms` 确认窗，且被拒时要在状态条回话——否则就是「手势触发了、finisher_count 还是 0」。

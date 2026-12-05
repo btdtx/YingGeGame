@@ -1,45 +1,56 @@
 @echo off
-chcp 65001 >nul
 setlocal
 cd /d "%~dp0"
-title 踏鼓 · 一键启动
+title Drumbeat M0
 
-rem 一键启动入口：只使用项目虚拟环境，避免误用系统 Python。
-rem 依次尝试：工作区根 .venv、游戏目录 .venv、上级目录 .venv、上上级目录 .venv。
-set PY=
-for %%P in ("%~dp0.venv\Scripts\python.exe" "%~dp0drumbeat-m0\.venv\Scripts\python.exe" "%~dp0..\.venv\Scripts\python.exe" "%~dp0..\..\.venv\Scripts\python.exe") do (
-  if not defined PY (
-    if exist "%%~P" (
-      "%%~P" -c "import pygame" >nul 2>&1
-      if not errorlevel 1 set PY=%%~P
-    )
-  )
-)
+rem ASCII-only on purpose: cmd.exe reads .bat with the active OEM codepage.
+rem Any non-ASCII byte here can shift line offsets and produce garbage commands.
 
-if not defined PY (
-  echo [错误] 没有找到可用的 .venv 虚拟环境，或其中缺少 pygame。
-  echo.
-  echo 请确认以下任一位置存在 .venv：
-  echo     %~dp0.venv
-  echo     %~dp0drumbeat-m0\.venv
-  echo     %~dp0..\.venv
-  echo     %~dp0..\..\.venv
-  echo.
-  echo 如需安装依赖，请在项目根目录执行：
-  echo     "%~dp0.venv\Scripts\python.exe" -m pip install pygame numpy sounddevice pyinstaller
-  echo.
-  pause
-  exit /b 1
-)
+set "PY="
+if exist "%~dp0.venv\Scripts\python.exe" set "PY=%~dp0.venv\Scripts\python.exe"
+if not defined PY if exist "%~dp0drumbeat-m0\.venv\Scripts\python.exe" set "PY=%~dp0drumbeat-m0\.venv\Scripts\python.exe"
+if not defined PY if exist "%~dp0..\.venv\Scripts\python.exe" set "PY=%~dp0..\.venv\Scripts\python.exe"
+if not defined PY if exist "%~dp0..\..\.venv\Scripts\python.exe" set "PY=%~dp0..\..\.venv\Scripts\python.exe"
+if not defined PY goto NOPY
 
-echo 使用解释器: %PY%
-echo 正在启动《踏鼓 / Project Drumbeat》...
+echo [1/2] python : %PY%
+"%PY%" -c "import pygame, numpy" >nul 2>&1
+if errorlevel 1 goto NODEP
+
+echo [2/2] launching game ...
 cd /d "%~dp0drumbeat-m0"
 "%PY%" run.py
-set CODE=%ERRORLEVEL%
-if not "%CODE%"=="0" (
-  echo.
-  echo [启动失败] 退出码 %CODE%，详细信息见 drumbeat-m0\crash.log
-  pause
-)
+set "CODE=%ERRORLEVEL%"
+if not "%CODE%"=="0" goto FAILED
+exit /b 0
+
+:NOPY
+echo.
+echo [ERROR] .venv not found. Expected one of:
+echo     .venv\Scripts\python.exe
+echo     drumbeat-m0\.venv\Scripts\python.exe
+echo.
+echo Fix:
+echo     python -m venv .venv
+echo     .venv\Scripts\python.exe -m pip install -r requirements.txt
+echo.
+pause
+exit /b 1
+
+:NODEP
+echo.
+echo [ERROR] .venv exists but pygame / numpy is missing.
+echo.
+echo Fix:
+echo     .venv\Scripts\python.exe -m pip install -r requirements.txt
+echo.
+pause
+exit /b 1
+
+:FAILED
+echo.
+echo [FAILED] exit code %CODE%
+echo See drumbeat-m0\crash.log for details.
+echo.
+pause
 exit /b %CODE%

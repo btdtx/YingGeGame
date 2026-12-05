@@ -1,0 +1,10 @@
+# 手势模式额外依赖（键盘模式不需要装这些）
+# 安装：.venv\Scripts\python.exe -m pip install -r requirements-pose.txt
+-r requirements.txt
+
+# 手部关键点（mediapipe 1.x 只有 tasks API，模型文件见 drumbeat-m0/models/hand_landmarker.task）
+mediapipe>=1.0.0
+# 摄像头采集 + 标定预览窗
+opencv-contrib-python>=4.10
+# tools/gesture_trace.py 的轨迹回看（P1）
+matplotlib>=3.8

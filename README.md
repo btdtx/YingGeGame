@@ -107,7 +107,27 @@ python run.py
 
 存档（`profile.json` / `play_records.json`）写在运行目录下。若装在只读位置，可设 `DRUMBEAT_SAVE_DIR` 指向可写目录。跑无窗口测试时另设 `DRUMBEAT_NULL_AUDIO=1`，避免真实音频占用并防止测试污染玩家存档。
 
-### 3. 冒烟测试（不开窗口，速验核心链路）
+### 3. 手势控制模式（可选，需要摄像头）
+
+用摄像头隔空操作：**右手向右移＝往右走，左手向左移＝往左走，手回中间＝停，双手上扬＝起跳，单手（或双手）向下压＝下蹲，单手握拳＝出槌，双手握拳＝满堂彩**；走位与出招可以并发（边走边出槌）。
+
+```bash
+# 一次性装手势依赖（比键盘模式多 mediapipe / opencv / matplotlib）
+.venv\Scripts\python.exe -m pip install -r requirements-pose.txt
+
+# 启动（二选一）
+双击 启动手势模式.bat
+cd drumbeat-m0 && python run.py --pose
+```
+
+游戏里按 `F5` 也能随时开关手势模式。启动后会弹出一个标定预览窗：竖线是 `walk_offset_px` 的起走阈值和 `walk_rearm_px` 的回中阈值，十字是静息原点——阈值不合适时**看这个窗调 `drumbeat/data/gesture_params.json`**，不用猜。手不在画面里时预览窗会亮红框，游戏下沿也会提示。
+
+- 手势参数：`drumbeat/data/gesture_params.json`（阈值、确认窗、蹲的按住/切换模式等）
+- 轨迹回看：`python tools/gesture_trace.py`，把 `logs/gesture-*.jsonl` 画成 dx/dy 时序图并标出触发点
+- 离线验收：`python tools/gesture_test.py`（映射）、`python tools/pose_bridge_test.py`（注入链路）
+- 详细设计与契约见 `docs/agent/GESTURE_INPUT.md`
+
+### 4. 冒烟测试（不开窗口，速验核心链路）
 
 ```bash
 cd drumbeat-m0
@@ -116,7 +136,7 @@ python tools/smoke_test.py
 
 它会用合成音频时钟 + 会看路的机器人跑完整个赛段，并自检渲染与面板，最后打印 `SMOKE: PASS`。验证标准：赛段通关、敌人全清、完美率 ≥75%、Δt 均值绝对值 ≤30ms、面板无异常。
 
-### 4. 打包为可直接运行的 exe
+### 5. 打包为可直接运行的 exe
 
 ```bash
 cd drumbeat-m0
@@ -140,6 +160,9 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 - `F1` —— 判定调试面板（Δt / 判定等级 / 连段 / BPM / 拍相位 / 音频延迟）
 - `F2` —— 手感参数面板（↑↓ 选择，←→ 调整，实时生效）
 - `F3` —— 显示/隐藏帮助
+- `F4` —— 跟拍引导开关（下沿细条提前 120ms 闪烁提示下一拍；仅手势模式绘制）
+- `F5` —— 手势控制开关（摄像头）
+- `F6` —— 手势原点归中（把手放回自然位后按，当前手位即「中间」）
 - `P` 暂停 / `R` 重开
 - `1` `2` `3` `4` —— 强制切换板式（慢板 / 中板 / 快板 / 极板）
 - `ESC` —— 返回菜单（在子界面先返回；游戏中只返回菜单，不会退出游戏）
