@@ -1,0 +1,44 @@
+{
+  "_note": "手势控制参数。改这里不用改代码：位移阈值单位是 480p 像素，指「手掌中心相对静息原点的偏移」；时序单位是毫秒。",
+
+  "camera_index": 0,
+  "mirror": true,
+  "swap_hands": false,
+  "frame_width": 640,
+  "frame_height": 480,
+  "preview": true,
+  "preview_scale": 0.55,
+
+  "walk_offset_px": 70.0,
+  "walk_rearm_px": 40.0,
+  "walk_fast_px": 140.0,
+  "fast_cooldown_ms": 700.0,
+  "fast_action": "dash",
+  "jump_up_px": 55.0,
+  "crouch_down_px": 55.0,
+  "crouch_release_px": 30.0,
+  "crouch_confirm_ms": 60.0,
+  "crouch_hands": "either",
+  "origin_still_speed_px_s": 90.0,
+  "origin_window_s": 8.0,
+  "origin_baseline_tau_s": 1.2,
+  "pose_origin_tau_s": 3.0,
+  "hand_detection_conf": 0.35,
+  "hand_tracking_conf": 0.4,
+  "smooth_alpha": 0.55,
+
+  "fist_ratio_threshold": 1.45,
+  "fist_min_fingers": 3,
+
+  "fist_confirm_ms": 110.0,
+  "attack_autorepeat_ms": 320.0,
+  "attack_cooldown_ms": 150.0,
+  "charge_hold_ms": 500.0,
+  "charge_action": "dash",
+  "hand_lost_ms": 300.0,
+
+  "crouch_mode": "hold",
+  "strict_direction": true,
+  "log_jsonl": true,
+  "beat_hint": true
+}
