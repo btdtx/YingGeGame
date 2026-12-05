@@ -20,6 +20,8 @@ crash.log
 **/playtest_summary.csv
 **/play_records.json
 **/play_records.json.tmp
+# 手势轨迹（logs/gesture-*.jsonl 与回看出的 png）属本地调参数据
+drumbeat-m0/logs/
 # 玩家档案（持有物 / 搭配 / 保底计数）属本地存档，不进仓库
 **/profile.json
 **/profile.json.tmp
