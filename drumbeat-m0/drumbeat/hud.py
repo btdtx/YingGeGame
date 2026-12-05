@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import math
+import os
 import random
 
 import pygame
@@ -91,13 +92,39 @@ RUN_FRAME_COUNT = 24
 _ATK_RNG = random.Random(20261130)
 
 
+# 中文环境字体差异太多，先按覆盖最广的排。
+_FONT_CANDIDATES = ("microsoftyaheiui", "microsoftyahei", "simhei", "simsun", "notosanscjksc", "arialunicodems")
+# 兜底直接按文件名找：pygame 2.6.1 的 match_font 在部分 Windows 机器上会因为
+# 注册表里存在非字符串的字体值而抛 TypeError（splitext 收到 int），整局都起不来。
+_FONT_FILES = ("msyh.ttc", "msyhbd.ttc", "simhei.ttf", "simsun.ttc", "Deng.ttf", "arialuni.ttf")
+
+
+def _font_dirs() -> list[str]:
+    dirs = []
+    windir = os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows"
+    dirs.append(os.path.join(windir, "Fonts"))
+    dirs.append(os.path.join(os.path.expanduser("~"), "AppData", "Local", "Microsoft", "Windows", "Fonts"))
+    return dirs
+
+
 def load_font(size: int) -> pygame.font.Font:
-    # 字体候选列了六个，中文环境差异太多；一个人试不过来，先按覆盖最广的排。
-    for name in ("microsoftyaheiui", "microsoftyahei", "simhei", "simsun", "notosanscjksc", "arialunicodems"):
-        path = pygame.font.match_font(name)
-        if path:
-            return pygame.font.Font(path, size)
-    return pygame.font.SysFont(None, size)
+    for filename in _FONT_FILES:
+        for folder in _font_dirs():
+            path = os.path.join(folder, filename)
+            if os.path.isfile(path):
+                try:
+                    return pygame.font.Font(path, size)
+                except Exception:
+                    continue
+    try:
+        for name in _FONT_CANDIDATES:
+            path = pygame.font.match_font(name)
+            if path:
+                return pygame.font.Font(path, size)
+    except Exception:
+        pass
+    # 最后兜底：内置字体（无中文，但至少能起来，不会把整局卡死）。
+    return pygame.font.Font(None, size)
 
 
 def _mix(a: tuple[int, int, int], b: tuple[int, int, int], t: float) -> tuple[int, int, int]:
@@ -1947,3 +1974,38 @@ class Renderer:
         for lab in labels:
             w, _ = self.draw_keycap(surf, lab, cx, y, scale)
             cx += w + gap
+
+    # ------------------------------------------------------------------ 跟拍引导
+    def draw_beat_hint(self, surf, beat_pos: float, bpm: float) -> None:
+        """下沿细条：显示本拍推进，并在下一拍到来前 120ms 起亮金闪烁。
+
+        只在手势模式里显示（键盘模式保持「音频单通道」的原始设计）。
+        刻意压到 6px 高、贴着下沿状态带，不侵入中央游玩区。
+        """
+        if bpm <= 0.0:
+            return
+        period = 60.0 / bpm
+        frac = float(beat_pos) - math.floor(float(beat_pos))
+        w, h = 260, 6
+        x = (SCREEN_W - w) // 2
+        y = SCREEN_H - 74
+        # 底板：半透明深色，避免亮背景下看不清
+        plate = pygame.Surface((w + 10, h + 10), pygame.SRCALPHA)
+        plate.fill((10, 10, 12, 120))
+        surf.blit(plate, (x - 5, y - 5))
+        pygame.draw.rect(surf, (58, 54, 48), pygame.Rect(x, y, w, h))
+        lead = min(0.45, 0.12 / period)          # 提前量占一拍的比例
+        near = frac >= 1.0 - lead
+        if near:
+            # 临近拍点：金色闪烁，越接近越亮
+            k = (frac - (1.0 - lead)) / max(1e-6, lead)
+            glow = (239, int(159 + 60 * (1.0 - k)), int(39 + 60 * (1.0 - k)))
+            width = w - int(w * k)               # 剩余待走的格子
+            pygame.draw.rect(surf, glow, pygame.Rect(x + w - width, y, width, h))
+            pygame.draw.rect(surf, (255, 236, 190), pygame.Rect(x, y - 2, w, 1))
+        else:
+            pygame.draw.rect(surf, (150, 126, 60), pygame.Rect(x, y, int(w * frac), h))
+        # 每拍四分的位置刻度，帮玩家感知小节
+        for i in range(1, 4):
+            tx = x + w * i // 4
+            pygame.draw.rect(surf, (24, 22, 20), pygame.Rect(tx, y, 1, h))

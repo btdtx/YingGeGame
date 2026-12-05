@@ -17,6 +17,7 @@ from .config import DATA, FIXED_DT, SCREEN_H, SCREEN_W, app_dir
 from .energy import DrumEnergy
 from .hud import GOLD, GREY, ORANGE, RED, WHITE, Renderer, load_font
 from .inputs import InputManager
+from .gesture import PoseService
 from .judgement import Judgement
 from .level import Level
 from .motion import PlayerBody, Rect
@@ -101,6 +102,13 @@ class Game:
 
         self.renderer = Renderer()
         self.inputs = InputManager()
+        # 手势层是可选的外挂输入源：默认不启动（省得每个测试实例都抢摄像头），
+        # F5 / `--pose` / `DRUMBEAT_POSE=1` 打开。它只往 InputFrame 里注入
+        # held 与 Press，判定层对此完全无感。
+        self.pose: PoseService | None = None
+        self.pose_beat_hint = True
+        self._no_hand_since: float | None = None
+        self._last_hand_hint = -99.0
         # 关卡索引驱动：DATA.levels[0] 为默认关卡，切换关卡时整体替换 Level 实例。
         self.level_index = 0
         self.level_spec = DATA.levels[0] if DATA.levels else DATA.level
@@ -190,6 +198,42 @@ class Game:
                 ctypes.WinDLL("imm32").ImmAssociateContext(hwnd, None)
         except Exception as exc:
             print(f"[warn] 关闭 IME 失败（不影响其他功能）：{exc}")
+
+    def enable_pose(self, on: bool = True) -> None:
+        """开/关手势控制。启动失败只影响手势链路，键盘照常可玩。"""
+        if on:
+            if self.pose is None:
+                self.pose = PoseService()
+                self.pose_beat_hint = bool(self.pose.p.get("beat_hint", True))
+            if self.pose.enabled:
+                return
+            self._say("手势模式启动中……预览窗出现后把手放回自然位", 3.0)
+            if self.pose.start():
+                self._say("手势模式已开启：右手向右走 / 左手向左走 / 双手上扬跳 / 手往下压蹲 / "
+                          "单拳出槌 / 双拳满堂彩（F5 关闭，F6 重定原点）", 6.0)
+            else:
+                err = self.pose.error
+                self.pose.error = ""
+                self._say(f"手势模式启动失败：{err}", 6.0, RED)
+        else:
+            if self.pose is not None and self.pose.enabled:
+                self.pose.stop()
+                self._say("手势模式已关闭（键盘仍可用）", 2.5)
+        self.show_debug = self.show_debug or bool(self.pose and self.pose.enabled)
+
+    def _pose_hand_hint(self, t: float) -> None:
+        """手长时间不在画面时在下沿状态条提醒（预览窗可能被最小化/挡住）。"""
+        if self.pose is None:
+            return
+        hands = int(self.pose.snapshot()["debug"].get("hands", 0))
+        if hands > 0:
+            self._no_hand_since = None
+            return
+        if self._no_hand_since is None:
+            self._no_hand_since = t
+        elif t - self._no_hand_since > 1.5 and t - self._last_hand_hint > 5.0:
+            self._last_hand_hint = t
+            self._say("手不在画面 — 抬到摄像头前（预览窗会亮红框）", 1.6, ORANGE)
 
     def _apply_character(self) -> None:
         """把当前选中角色的被动注入玩家；切换角色后立即生效。"""
@@ -599,6 +643,13 @@ class Game:
 
             self.inputs.set_frame_time(t)
             frame = self.inputs.poll(t)
+            if self.pose is not None and self.pose.enabled:
+                # 手势注入：held 做并集、边沿事件带音频时间戳，判定链路不变
+                self.pose.poll_into(frame, t, self.inputs.kbd_held)
+                self._pose_hand_hint(t)
+            elif self.pose is not None and self.pose.error:
+                self._say(f"手势模式中断：{self.pose.error}", 4.0, RED)
+                self.pose.error = ""
             self._poll_count += 1
             now_perf = time.perf_counter()
             if now_perf - self._poll_window_t >= 0.5:
@@ -644,12 +695,16 @@ class Game:
             self._update_pickup_cards(real_dt)
             self._render(t, real_dt)
             pygame.display.flip()
+            if self.pose is not None:
+                self.pose.preview_tick()      # cv2 预览窗只能在主线程刷
 
             frame_i += 1
             if smoke_frames and frame_i >= smoke_frames:
                 running = False
 
         self._export_log()
+        if self.pose is not None:
+            self.pose.stop()
         self.audio.stop()
         pygame.quit()
 
@@ -679,6 +734,14 @@ class Game:
             self.show_feel = not self.show_feel
         if self._key_edge(pygame.K_F3):
             self.show_help = not self.show_help
+        if self._key_edge(pygame.K_F4):
+            self.pose_beat_hint = not self.pose_beat_hint
+            self._say(f"跟拍引导 {'开' if self.pose_beat_hint else '关'}", 1.5)
+        if self._key_edge(pygame.K_F5):
+            self.enable_pose(not (self.pose is not None and self.pose.enabled))
+        if self._key_edge(pygame.K_F6) and self.pose is not None and self.pose.enabled:
+            self.pose.recenter()
+            self._say("手势原点已重定：保持当前手位即为「中间」", 2.0)
         if self._key_edge(pygame.K_p):
             self.paused = not self.paused
         if self._key_edge(pygame.K_r) and self.state != "menu" and not any(
@@ -745,6 +808,10 @@ class Game:
             if ev.get("finisher"):
                 self.finisher_count += 1
                 self._consume_events(ev)
+            elif ev.get("rejected"):
+                # 手势侧数得清「握了几次双拳」，但游戏只在鼓劲满槽时才放得出来；
+                # 不回话的话就成了「手势触发了、finisher_count 还是 0」。
+                self._say("鼓劲未满 — 满堂彩要等鼓劲槽亮满", 1.6, ORANGE)
 
     def _say(self, text: str, seconds: float, color=GOLD) -> None:
         """设置下沿状态条的瞬态消息；同帧后来者覆盖前者。"""
@@ -1256,7 +1323,14 @@ class Game:
                 "用耳朵听鼓声：大鼓重拍出槌即为合拍，画面不再提供任何节奏提示",
                 "F1 运行诊断面板   F2 手感参数面板   F3 操作说明   P 暂停   R 重开",
                 "1/2/3/4 强制板式：慢板 / 中板 / 快板 / 极板   Esc 返回主菜单",
+                "F5 手势控制（摄像头）  F4 跟拍引导  F6 手势原点归中",
             ])
+
+        # 跟拍引导：只在手势模式里出现——键盘玩家仍按「音频单通道」的设计走。
+        # 手势延迟高、且看不到手，未合拍率长期 70%，这一条是提分最直接的杠杆。
+        if (self.pose is not None and self.pose.enabled and self.pose_beat_hint
+                and self.state == "playing" and not self.paused):
+            self.renderer.draw_beat_hint(target, self.music.beat_pos, self.music.bpm)
 
         if self.show_feel:
             rows = [(p.label, p.value_str()) for p in self.feel_params]
@@ -1829,6 +1903,22 @@ class Game:
         lines.append(f"判定锚点 {anchor}   用户偏移 {DATA.judgement['user_offset_ms']:+.0f}ms   完美/合拍窗口 {DATA.judgement['perfect_ms']:.0f}/{DATA.judgement['good_ms']:.0f}ms")
         lines.append(f"移速 {self.player.speed:4.1f}   鼓劲 {self.energy.value:5.1f}/100   槌花 {self.combat.hit_count}   满堂彩 {self.finisher_count}")
         lines.append(f"赛段进度 x={self.player.x:5.1f}/{self.level.goal_x:.0f}   敌人 {self.level.killed_enemies}/{self.level.total_enemies}")
+        if self.pose is not None and self.pose.enabled:
+            snap = self.pose.snapshot()
+            d = snap["debug"]
+            thr = float(self.pose.p.get("crouch_down_px", 40.0))
+            lines.append(
+                f"手势 手 {d['hands']} 拳 {d['fists']}  "
+                f"L dx{d['dx']['left']:+5.0f} dy{d['dy']['left']:+5.0f}  "
+                f"R dx{d['dx']['right']:+5.0f} dy{d['dy']['right']:+5.0f}  "
+                f"({snap['fps']:.0f}fps {snap['latency_ms']:.0f}ms)")
+            lines.append(
+                f"手势下压 {d.get('press', 0.0):+5.1f}/{thr:.0f}"
+                f"  {'已蹲' if d.get('crouch') else '未蹲'}"
+                f"   手速 L{d.get('speed', {}).get('left', 0.0):.0f}"
+                f" R{d.get('speed', {}).get('right', 0.0):.0f} px/s")
+            acts = " ".join(self.pose.recent[-5:]) or "—"
+            lines.append(f"手势动作 {acts}   轨迹 logs/   F6 原点归中")
         return lines
 
     # ------------------------------------------------------------------ 导出
@@ -1864,7 +1954,11 @@ class Game:
 
 
 def main() -> int:
-    Game().run()
+    g = Game()
+    # 手势模式：命令行 --pose 或环境变量 DRUMBEAT_POSE=1 直接起，省一步按键
+    if "--pose" in sys.argv or os.environ.get("DRUMBEAT_POSE", "") not in ("", "0"):
+        g.enable_pose(True)
+    g.run()
     return 0
 
 

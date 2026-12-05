@@ -60,7 +60,16 @@ class InputManager:
         self.quit_requested = False
         self.joysticks: list[pygame.joystick.Joystick] = []
         self.last_device = "keyboard"
+        # 键鼠/手柄自己的持续状态，与返回出去的 InputFrame 分开存：
+        # 手势层会往 frame.held 里做并集，若把并集结果当成下一帧的基准，
+        # 手势一松手就会「永远按着」——所以基准必须是这份纯净的 _kbd。
+        self._kbd: dict[str, bool] = {}
         self._init_joysticks()
+
+    @property
+    def kbd_held(self) -> dict[str, bool]:
+        """纯键鼠/手柄的持续按键状态（手势层做并集时用）。"""
+        return self._kbd
 
     def _init_joysticks(self) -> None:
         try:
@@ -78,10 +87,11 @@ class InputManager:
 
     def poll(self, audio_time: float) -> InputFrame:
         """读取本帧事件并给每个按键打上音频时间戳。"""
-        f = InputFrame(held=dict(self.frame.held))
+        f = InputFrame(held=dict(self._kbd))
         for event in pygame.event.get():
             self._handle(event, f, audio_time)
         self._poll_joystick_axes(f)
+        self._kbd = dict(f.held)
         self.frame = f
         return f
 
